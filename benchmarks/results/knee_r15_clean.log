@@ -1,0 +1,13 @@
+=== Pareto Knee Sweep: R15 (port=18415, model=qwen4-35b-r15) ===
+[R15 Conc= 1] TTFT=   589ms | per_user= 51.51 tok/s | pure_dec_AGG=  51.51 tok/s | e2e_AGG=  43.30 tok/s
+[R15 Conc= 2] TTFT=   883ms | per_user= 42.80 tok/s | pure_dec_AGG=  85.59 tok/s | e2e_AGG=  69.23 tok/s
+[R15 Conc= 4] TTFT=   980ms | per_user= 34.38 tok/s | pure_dec_AGG= 137.52 tok/s | e2e_AGG= 113.58 tok/s
+[R15 Conc= 6] TTFT=  1116ms | per_user= 29.16 tok/s | pure_dec_AGG= 174.97 tok/s | e2e_AGG= 145.36 tok/s
+[R15 Conc= 8] TTFT=  1135ms | per_user= 26.03 tok/s | pure_dec_AGG= 208.21 tok/s | e2e_AGG= 175.69 tok/s
+[R15 Conc=10] TTFT=  1204ms | per_user= 25.41 tok/s | pure_dec_AGG= 254.12 tok/s | e2e_AGG= 213.25 tok/s
+[R15 Conc=12] TTFT=  1253ms | per_user= 22.30 tok/s | pure_dec_AGG= 267.54 tok/s | e2e_AGG= 227.68 tok/s
+[R15 Conc=14] TTFT=  1962ms | per_user= 20.39 tok/s | pure_dec_AGG= 285.51 tok/s | e2e_AGG= 228.29 tok/s
+[R15 Conc=16] TTFT=  1382ms | per_user= 20.36 tok/s | pure_dec_AGG= 325.78 tok/s | e2e_AGG= 276.90 tok/s
+[R15 Conc=18] TTFT=  2135ms | per_user= 19.33 tok/s | pure_dec_AGG= 348.01 tok/s | e2e_AGG= 276.48 tok/s
+[R15 Conc=20] TTFT=  2125ms | per_user= 18.41 tok/s | pure_dec_AGG= 368.22 tok/s | e2e_AGG= 295.70 tok/s
+[R15 Conc=24] TTFT=  2294ms | per_user= 16.61 tok/s | pure_dec_AGG= 398.69 tok/s | e2e_AGG= 321.79 tok/s
