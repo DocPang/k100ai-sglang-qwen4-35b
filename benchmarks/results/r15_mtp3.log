@@ -1,0 +1,8 @@
+[Warmup        ] tok= 16 | TTFT=  403ms | pure_dec=187001.95 tok/s | e2e= 39.66 tok/s
+=== R15 + MTP=3 单并发 (Conc=1) 政务OA全场景实测 ===
+[T1_公文起草       ] tok=300 | TTFT=  951ms | pure_dec= 63.68 tok/s | e2e= 52.98 tok/s
+[T2_纪要结构化JSON  ] tok=300 | TTFT=17686ms | pure_dec= 74.54 tok/s | e2e= 13.82 tok/s
+[T3_政策窗口答疑     ] tok=300 | TTFT= 1999ms | pure_dec= 71.00 tok/s | e2e= 48.20 tok/s
+[T4_公文润色改写     ] tok=300 | TTFT= 1666ms | pure_dec= 69.33 tok/s | e2e= 50.06 tok/s
+[T5_长文摘要       ] tok=300 | TTFT= 1735ms | pure_dec= 72.65 tok/s | e2e= 51.16 tok/s
+DONE_R15_MTP3
