@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Build all 10 native Hygon K100AI (gfx928) HIP extensions for SGLang R15 Qwen4-35B-A3B.
+
+Run inside the DTK 26.10 + SGLang 0.5.22 container with this repo mounted at /work:
+    python3 /work/scripts/build_kernels.py
+"""
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+from torch.utils.cpp_extension import load
+
+WORK_DIR = Path(os.environ.get("QWEN4_WORK_DIR", "/work"))
+KERNEL_DIR = WORK_DIR / "kernels"
+
+# (extension_name, hip_filename, build_subdir)
+TARGETS = [
+    ("gfx928_int8_moe", "gfx928_int8_moe.hip", "ext_build"),
+    ("gfx928_int8_moe_v2", "gfx928_int8_moe_v2.hip", "ext_build_moe_v2"),
+    ("gfx928_int8_moe_v3", "gfx928_int8_moe_v3.hip", "ext_build_moe_v3"),
+    ("gfx928_w8a16_mmac_v3", "gfx928_w8a16_mmac_v3.hip", "ext_build_w8a16_v3"),
+    ("gfx928_int8_linear", "gfx928_int8_linear.hip", "ext_build_int8_linear"),
+    ("gfx928_bf16_gemv", "gfx928_bf16_gemv.hip", "ext_build_bf16_gemv"),
+    ("gfx928_hc_fused", "gfx928_hc_fused.hip", "ext_build_hc"),
+    ("gfx928_hc_v2", "gfx928_hc_v2.hip", "ext_build_hc_v2"),
+    ("gfx928_gdn_conv", "gfx928_gdn_conv.hip", "ext_build_gdn_conv"),
+    ("gfx928_gdn_conv_v2", "gfx928_gdn_conv_v2.hip", "ext_build_gdn_v2"),
+]
+
+
+def main() -> None:
+    t_all = time.time()
+    for name, hip_file, subdir in TARGETS:
+        src = KERNEL_DIR / hip_file
+        if not src.is_file():
+            raise FileNotFoundError(f"Missing kernel source: {src}")
+        bdir = WORK_DIR / subdir
+        bdir.mkdir(parents=True, exist_ok=True)
+        t0 = time.time()
+        print(f"[BUILD] {name} ({src.name}) -> {bdir}/{name}.so ...", flush=True)
+        load(
+            name=name,
+            sources=[str(src)],
+            extra_cuda_cflags=["-O3", "--offload-arch=gfx928"],
+            build_directory=str(bdir),
+            verbose=False,
+        )
+        print(f"[OK]    {name} built in {time.time() - t0:.1f}s", flush=True)
+    print(f"\nAll {len(TARGETS)} gfx928 extensions built in {time.time() - t_all:.1f}s.")
+
+
+if __name__ == "__main__":
+    main()
