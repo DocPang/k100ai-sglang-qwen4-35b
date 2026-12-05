@@ -1,0 +1,15 @@
+---
+version: 1
+name: qwen4-35b-int8-tp1
+
+match:
+  model_type: qwen4_exp
+  dtype: bfloat16
+
+env:
+  SGLANG_USE_LIGHTOP: "0"
+  SGLANG_USE_FUSED_TOPK_SOFTMAX: "0"
+  SGLANG_USE_CAUSAL_CONV1D: "0"
+  SGLANG_USE_AITER_LINEAR_ATTN: "0"
+  SGLANG_USE_AITER_AR: "0"
+  SGLANG_ROCM_USE_AITER_MOE: "0"
