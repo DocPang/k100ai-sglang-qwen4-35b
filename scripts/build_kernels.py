@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build all 10 native Hygon K100AI (gfx928) HIP extensions for SGLang R15 Qwen4-35B-A3B.
+"""Build all 14 native Hygon K100AI (gfx928) HIP extensions for SGLang R20 Qwen4-35B-A3B.
 
 Run inside the DTK 26.10 + SGLang 0.5.22 container with this repo mounted at /work:
     python3 /work/scripts/build_kernels.py
@@ -16,6 +16,7 @@ KERNEL_DIR = WORK_DIR / "kernels"
 
 # (extension_name, hip_filename, build_subdir)
 TARGETS = [
+    # R5–R15 Core Kernels (MoE, Linear, GEMV, HC, GDN Conv)
     ("gfx928_int8_moe", "gfx928_int8_moe.hip", "ext_build"),
     ("gfx928_int8_moe_v2", "gfx928_int8_moe_v2.hip", "ext_build_moe_v2"),
     ("gfx928_int8_moe_v3", "gfx928_int8_moe_v3.hip", "ext_build_moe_v3"),
@@ -26,6 +27,11 @@ TARGETS = [
     ("gfx928_hc_v2", "gfx928_hc_v2.hip", "ext_build_hc_v2"),
     ("gfx928_gdn_conv", "gfx928_gdn_conv.hip", "ext_build_gdn_conv"),
     ("gfx928_gdn_conv_v2", "gfx928_gdn_conv_v2.hip", "ext_build_gdn_v2"),
+    # R16–R20 Kernels (QSA MQA / INT8 KV, GDN Verify, Mamba Scatter v2, Sub-warp INT8 HC)
+    ("gfx928_int8_kv", "gfx928_int8_kv.hip", "ext_build_int8_kv"),
+    ("gfx928_gdn_verify", "gfx928_gdn_verify.hip", "ext_build_gdn_verify"),
+    ("gfx928_mamba_scatter_v2", "gfx928_mamba_scatter_v2.hip", "ext_build_mamba_scatter_v2"),
+    ("gfx928_hc_sw16_r20", "gfx928_hc_sw16_r20.hip", "ext_build_hc_sw16_r20"),
 ]
 
 
