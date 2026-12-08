@@ -1,19 +1,20 @@
-# K100AI SGLang R22 — Qwen4-35B-A3B 高性能推理优化方案
+# K100AI SGLang R23 — Qwen4-35B-A3B 高性能推理优化方案
 
 面向 **海光 K100AI（`gfx928`, 64GB HBM, 120 CUs, Wave64）** 与 **SGLang 0.5.22 + DTK 26.10** 的 **Qwen4-35B-A3B** 单卡（`TP=1`）及多卡水平扩展（`N×TP=1`）开源推理优化包。
 
 ![K100AI SGLang R22 Performance](./assets/r22_performance.svg)
 
-通过 **20 个手写 `gfx928` 原生 HIP 核函数** + **持久化 FFN Monokernel 超大核融合（`19→1`，240 持久化块）** + **`MTP=0` 零拷贝原地更新 GDN State** + **Experts-Only W8A8 INT8 量化** + **跨卡共享 Per-Row INT8 PLE** + **Mamba 状态槽位瘦身（`5→3`）** + **K100AI 自适应 MTP 调度**，在单张 K100AI（128K 上下文）上实现：
+通过 **22 个手写 `gfx928` 原生 HIP 核函数** + **DFlash2 轻量级块验证投机解码（395M BF16，净省 6.16 GB Draft 显存）** + **100% 无栅栏 GDN 前后算子融合（`r23_gdnmono_gfx928.hip`, `M<=16`）** + **可选 QSA Ring16（解锁 `block_size=8`）** + **R22 持久化 FFN Monokernel / `MTP=0` 零拷贝原地更新 / Experts-Only W8A8 INT8 / 共享 INT8 PLE**，在单张 K100AI（1M 上下文，方案 B 生产配置：`mem=0.86, mamba_ratio=0.40, max_req=16`）上实现：
 
-- **单并发 (`C=1`, Adaptive MTP=3)**：**`73.7 tok/s` 纯 Decode**（数学/高可预测任务可达 **`81.2 tok/s`**，单步峰值 **`79.04 tok/s`** / `32.6 ms/step`，`TTFT 247 ms`）；
-- **低并发 (`C=4`)**：**`173.3 tok/s` 聚合纯 Decode**（单路 **`43.3 tok/s`**，单步峰值 **`183.62 tok/s`**，较 R20 **+16.9%**）；
-- **中并发 (`C=8`, `MTP=0` 原地更新)**：**`205.6 tok/s` 聚合纯 Decode**（`E2E 184.9 tok/s`，单步峰值 **`209.53 tok/s`**，单卡首次突破 200 tok/s）；
-- **高并发 (`C=16 / C=24`, 128K)**：`C=16` 达 **`330.4 tok/s`**（单步峰值 **`335.16 tok/s`**）；`C=24` 达 **`397.2 tok/s`** 聚合纯 Decode（单步峰值 **`414.90 tok/s`**，较 R20 **+10.4%**）；
-- **主机内存减半 & 冷启动提速 2.37×**：38.15 GiB BF16 PLE 表逐行量化为共享 INT8（**`19.37 GiB`**，节省 **`18.78 GiB` / -49.2%**，余弦相似度 `cos = 0.999977–0.999986`），权重加载耗时从 **`60.2 s` 降至 `25.37 s`**；
-- **单卡 KV 容量提升 25.7%**：Mamba 状态槽位由 `5 → 3` slots/req，仅用 `mamba-full-memory-ratio=0.80` 即可支持 **`max_running_requests = 27`**，HBM FP8 KV 容量达 **`679,936` tokens**（+139K）。
+- **单流推理 (`MATH C=1`, Thinking)**：**`93.2–93.7 tok/s`**（相对 R22 `79.4` **+17.4%~+18.0%**；开启可选 `block_size=8` QSA Ring16 可破百达 **`104.7 tok/s`** / **+31.9%**）；
+- **单并发 (`C=1`)**：**`81.7–87.1 tok/s`** 纯 Decode（`TTFT 196 ms`），Python/HIP 代码生成 **`81.3 tok/s` (+30.7%)**，中文逻辑推理 **`92.2 tok/s` (+28.8%)**；
+- **低 / 中并发 (`C=4 / C=8`)**：`C=4` 达 **`202.4–207.5 tok/s`**（**+12.4%**），`C=8` 达 **`271.7–278.6 tok/s`**（相对 R22 `203.0` **+37.2%**，`TTFT 706 ms` 较 R22 砍半）；
+- **高并发 (`C=16 / C=24`)**：`C=16` 达 **`297.3–308.9 tok/s`**（`TTFT 675–692 ms`），方案 A（`ratio=0.50`）`C=24` 达 **`419.1 tok/s`**；
+- **单卡 1M 上下文 & 三级缓存池**：GPU FP8 KV **`794,112 tokens`**（4 卡 **317.6 万 tokens**）+ Host L2 **`794,176 tokens`** + `/dev/shm` L3 **80 GiB**，保留 **`2.28 GB`** 安全显存余量；
+- **主机内存减半 & 冷启动提速 2.37×**：38.15 GiB BF16 PLE 表逐行量化为共享 INT8（**`19.37 GiB`**，节省 **`18.78 GiB` / -49.2%**，余弦相似度 `cos = 0.999977–0.999986`）。
 
 > 更多演进细节见工程日志：
+> - [2026-12-08 R23 DFlash2 投机解码、无栅栏 GDN 前后融合与 QSA Ring16 (`bs=8`) 实测日志](./docs/2026-12-08-r23-dflash2-gdn-fusion.md)
 > - [2026-12-08 R22 持久化 FFN Monokernel 与 MTP=0 零拷贝原地更新 GDN State](./docs/2026-12-08-r22-monokernel-mtp0-inplace.md)
 > - [2026-12-08 R20 四合一优化与压测日志](./docs/2026-12-08-r20-4in1-optimization.md)
 > - [2026-12-06 多卡三级缓存池、原生 QSA MQA 与 128K 调优日志](./docs/2026-12-06-multi-card-cache-pool-and-128k-tuning.md)
@@ -53,37 +54,22 @@ k100ai-sglang-qwen4-35b/
 │   ├── r22_performance.svg                # [R22] 最新版性能总览图
 │   └── r20_performance.svg                # R20 历史性能图
 ├── docs/
+│   ├── 2026-12-08-r23-dflash2-gdn-fusion.md
 │   ├── 2026-12-08-r22-monokernel-mtp0-inplace.md
 │   ├── 2026-12-08-r20-4in1-optimization.md
 │   └── 2026-12-06-multi-card-cache-pool-and-128k-tuning.md
-├── kernels/                               # 20 个海光 gfx928 原生 HIP 核函数源码
+├── kernels/                               # 22 个海光 gfx928 原生 HIP 核函数源码
+│   ├── r23_gdnmono_gfx928.hip             # [R23] 100% 无栅栏 GDN 前后融合核 (M=1..32, 78-102 us)
+│   ├── r23_replayssm_gfx928.hip           # [R23] 可选原生 HIP ReplaySSM (L=8 环形缓冲)
 │   ├── gfx928_ffn_monokernel_r22.hip      # [R22] 240 持久化块 FFN Monokernel（19 核→1 核）
 │   ├── gfx928_gdn_verify_r22.hip          # [R22] 支持 cache_steps==1 原地写回的 GDN Verify
-│   ├── gfx928_int8_moe_r21.hip            # [R21] Zero-Bucket LDS+sub32 INT8 MoE (M=1, 1.50×)
-│   ├── gfx928_int8_moe_v2_r21.hip         # [R21] Wave64 并行 Bucketer MoE (M=2..8, 1.24×)
-│   ├── gfx928_int8_moe_v3_fb_r21.hip      # [R21] Wave64 并行 Bucketer MoE (M=9..64)
-│   ├── gfx928_mamba_scatter_v2_r21.hip    # [R21] 空 track 槽 31× 早退 Mamba Scatter
-│   ├── gfx928_hc_sw16_r20.hip             # [R20] 16-lane sub-warp INT8 sdot4 HC Mix
-│   ├── gfx928_int8_kv.hip                 # [R16] QSA MQA Decode + INT8 KV 核
-│   ├── gfx928_w8a16_mmac_v3.hip           # K64 int4 W8A16 MMAC 线性层与融合 HC Mix
-│   ├── gfx928_int8_linear.hip             # INT8 sdot4 Linear & lm_head (248K×2048)
-│   ├── gfx928_bf16_gemv.hip               # 小批量 BF16 GEMV (M<=8)
-│   ├── gfx928_hc_fused.hip / _v2.hip      # Fused HyperConnection (M=1..64)
-│   ├── gfx928_gdn_conv.hip / _v2.hip      # Gated DeltaNet Conv1D 原生核
-│   └── gfx928_int8_moe*.hip / _gdn_verify.hip / _mamba_scatter_v2.hip
+│   └── ...
 ├── patches/sglang/                        # SGLang 0.5.22 / HCU Adapter 只读挂载补丁
-│   ├── qwen4_exp_r22.py                   # [R22] _run_ffn_stage 接入 Persistent FFN Monokernel
-│   ├── gdn_triton_r22.py                  # [R22] 挂载原地写回 gfx928_gdn_verify_r22.so
-│   ├── hcu_speculative_kda_r22.py         # [R22] 透传 batch.spec_info.draft_token_num
-│   ├── hcu_kda_backend_r22.py             # [R22] MTP=0 跳过 intermediate_ssm→ssm_states 回拷
-│   ├── spec_utils_r22.py                  # [R22] 上游 spec_utils 同步透传 draft_token_num
-│   ├── hybrid_linear_attn_backend_r22.py  # [R22] 上游 hybrid_linear_attn 同步零拷贝分支
-│   ├── w8a8_int8_r21.py                   # [R21] 分档路由 R21 MoE 内核 (M=1 / 2..8 / 9..64)
-│   ├── mamba_state_scatter_triton_r21.py  # [R21] 挂载 31× 早退 Mamba Scatter v2
-│   ├── hyperconnection_r20.py             # [R20] HC 路由至 gfx928_hc_sw16_r20 / w8a16_v3 / hc_v2
-│   ├── hcu_ple_shm_r20.py / hcu_qwen4_exp_r20.py # [R20] 共享 INT8 PLE 加载与防覆写保护
-│   ├── eagle_worker_v2_r19.py             # [R19] QSA MTP Index Sharing（Adaptive 安全）
-│   └── unquant_r15.py / logits_processor_r9.py / triton_gdn_fused_proj_r12.py / sparse_attn.py / mqa_gfx928.py / kvcacheio_gfx928.py / template_manager_r17.py
+│   ├── r23_combo_qwen4_exp.py             # [R23] DFlash2 aux-tap + 无栅栏 GDN 融合 (M<=16)
+│   ├── r23_dflash2_hcu_qwen4_exp.py       # [R23] HCU 3-tuple aux hidden 透传
+│   ├── r23_dflash2_model.py / _utils.py   # [R23] DFlash2 原生 torch.topk & HIP Triton renorm
+│   ├── r23_qsa_*.py / r23_qwen_sparse_attn_backend.py # [R23] 可选 QSA Ring16 解锁 block_size=8
+│   └── ...
 ├── configs/
 │   ├── qwen4-35b-int8-tp1.yaml            # HCU launch config 覆盖
 │   ├── adaptive_mtp_k100ai_r20.json       # K100AI 自适应 MTP 分档（3→1→0）
@@ -91,8 +77,10 @@ k100ai-sglang-qwen4-35b/
 └── scripts/
     ├── quantize_qwen4_w8a8_int8.py        # Step 2: 离线 Experts-Only INT8 权重量化
     ├── quantize_ple_int8.py               # Step 3: 离线 GPU 逐行 INT8 PLE 共享表量化
-    ├── build_kernels.py                   # Step 4: 一键编译全部 20 个 gfx928 HIP 核函数
-    └── launch_sglang_r22.sh               # Step 5: 一键启动单卡 TP=1 R22 推理服务
+    ├── build_kernels.py                   # Step 4: 一键编译全部 22 个 gfx928 HIP 核函数
+    ├── launch_prod_r23_4to7.sh            # [R23] 生产 4 卡方案 B 启动脚本 (DFlash2 + GDN M<=16)
+    ├── r23_eval_port.py                   # [R23] 标准化端到端评测脚本
+    └── launch_sglang_r22.sh               # R22 单卡启动脚本
 ```
 
 ## 3. 从 0 开始完整复现教程
@@ -122,7 +110,7 @@ cd k100ai-sglang-qwen4-35b
 export WORK_DIR="$(pwd)"
 ```
 
-将原始 BF16 `Qwen4-35B-A3B` 权重下载或放置在宿主机目录（例如 `/data/models/Qwen4-35B-A3B`）。
+将原始 BF16 `Qwen4-35B-A3B` 权重下载或放置在宿主机目录（例如 `/data/models/Qwen4-35B-A3B`），并从 ModelScope 下载 DFlash2 Draft 模型至 `/data/models/Qwen4-35B-A3B-Dflash2`。
 
 ### Step 2：离线量化 Experts-Only W8A8 INT8 权重
 
@@ -156,7 +144,7 @@ docker run --rm --ipc=host \
     --out-dir /dev/shm/qwen4_ple_int8_shared
 ```
 
-### Step 4：一键编译全部 20 个 `gfx928` 原生 HIP 核函数（约 4 分钟）
+### Step 4：一键编译全部 22 个 `gfx928` 原生 HIP 核函数（约 4 分钟）
 
 ```bash
 docker run --rm --ipc=host \
@@ -169,62 +157,19 @@ docker run --rm --ipc=host \
   python3 /work/scripts/build_kernels.py
 ```
 
-### Step 5：启动单卡 `TP=1` R22 推理服务
+### Step 5：启动 R23 生产推理服务（DFlash2 + 无栅栏 GDN 融合）
 
 ```bash
-GPU_ID=0 PORT=18420 \
-MODEL_DIR=/data/models/Qwen4-35B-A3B-EXPERTS-INT8 \
-WORK_DIR="${WORK_DIR}" \
-SGLANG_IMAGE="${SGLANG_IMAGE}" \
-bash scripts/launch_sglang_r22.sh
-```
-
-常用环境变量覆盖：
-- `CTX=131072`：上下文长度（默认 `131072`；如需 1M 上下文可设为 `CTX=1048576 MAMBA_RATIO=0.50`）
-- `MAMBA_RATIO=0.80`：Mamba 内存占比（默认 `0.80`，支持 `max_running_requests=27` 与 `679,936` HBM FP8 KV tokens）
-- `SERVED_NAME=qwen4-35b-a3b`：OpenAI 兼容接口对外模型名
-
-### Step 6：（可选）多卡水平扩展（`4×TP=1` / `8×TP=1` + 三级缓存池）
-
-```bash
-for i in 0 1 2 3; do
-  GPU_ID=$i PORT=$((18420 + i)) \
-  MODEL_DIR=/data/models/Qwen4-35B-A3B-EXPERTS-INT8 \
-  WORK_DIR="${WORK_DIR}" \
-  SGLANG_IMAGE="${SGLANG_IMAGE}" \
-  bash scripts/launch_sglang_r22.sh
-done
-
-SCHEME="http"
-docker run -d --name qwen4-35b-router --network=host \
-  "${SGLANG_IMAGE}" \
-  python3 -m sglang_router.launch_router \
-    --worker-urls ${SCHEME}://127.0.0.1:18420 ${SCHEME}://127.0.0.1:18421 ${SCHEME}://127.0.0.1:18422 ${SCHEME}://127.0.0.1:18423 \
-    --policy cache_aware \
-    --balance-abs-threshold 2 --balance-rel-threshold 1.1 \
-    --host 0.0.0.0 --port 18430
-```
-
-### Step 7：验证 R22 加载与性能复测
-
-检查日志确认 R22 双优化均已激活：
-```text
-[R22] Loaded Persistent FFN Monokernel gfx928_ffn_monokernel_r22.so (M=1..8, 19->1)
-[R22] Loaded inplace-MTP0 gfx928_gdn_verify_r22.so in gdn_triton.py
-[R22-HIT] MTP=0 zero-copy in-place GDN state commit active (B=8)
-[R21] Loaded Wave64-parallel-bucket MoE v2_r21 / v3_fb_r21 / zero-bucket r21
-[R21] Loaded gfx928_mamba_scatter_v2_r21.so (31x empty-track early-exit)
-[R20] Loaded shared INT8 PLE table: /dev/shm/qwen4_ple_int8_shared/ple_int8_160003584_128.bin (19.07 GiB vs 38.15 GiB BF16)
+bash scripts/launch_prod_r23_4to7.sh 4
 ```
 
 ## 4. 关键避坑与已验证的 Dead Ends
 
 1. **禁止全量 W8A8（不要量化 160 个小稠密层）**：K100AI 上 `sgl_kernel.int8_scaled_mm` 在 `M=1..4` 比 BF16 慢 7.4×；必须采用 **Experts-Only INT8** + 原生 `gfx928_w8a16_mmac_v3` / `gfx928_int8_linear`。
 2. **禁止 W4A8 MoE**：在 `gfx928` 上无原生 FP4 Tensor Core，反量化解包开销抵消带宽收益且存在精度回退。
-3. **持久化 Monokernel 并发块上限**：在 `gfx928`（120 CU）上，全局原子栅栏安全驻留上限为 `2 blocks/CU`（`240` 块、`__launch_bounds__(256, 2)`、128 VGPRs/线程零溢出）；设 `4 blocks/CU`（480 块）会导致硬件队列驻留不足引发栅栏死锁。
-4. **`MTP=0` 零拷贝必须同步修补 `hcu_sglang` 钩子**：`hcu_sglang/speculative_kda.py` 与 `hcu_sglang/layers/attention/linear/kda_backend.py` 在启动时会覆盖上游 `spec_utils` 与 `hybrid_linear_attn_backend`，且须使用 `batch.spec_info.draft_token_num` 判断单步模式。
-5. **必须配套挂载 `hcu_qwen4_exp_r20.py` 与 `hcu_ple_shm_r20.py`**：避免权重加载阶段用 BF16 分片覆写共享 INT8 PLE 内存映射。
-6. **必须挂载 `sparse_attn.py` 修复 QSA LDS 溢出**，并保持 `HCU_FA_IMPL=triton`、`HCU_FUSED_MOE_IMPL=triton`、`HCU_CONV1D_IMPL=fork`、`HCU_AITER_AR=0`。
+3. **GDN 融合核严禁使用跨块 `grid_barrier`**：与 SGLang 并发 `PLE prefetch` 流会产生栅栏竞争死锁；R23 `r23_gdnmono_gfx928.hip` 采用 100% 无栅栏设计并将阈值控制在 `M<=16`。
+4. **DFlash2 Draft KV 须保持 `bf16` 且 `mem_fraction_static <= 0.86`**：无校准 scale 的 FP8 会导致 5 层 Draft `AL` 退化；`0.86` 配合 `--max-running-requests 16` 可兼顾 `794K` GPU KV 与 `2.28 GB` 安全余量。
+5. **禁止开启 SGLang 内置 Triton `--enable-linear-replayssm-spec`**：会绕过原生 HIP `gfx928_gdn_verify_r22.so` 导致 `-28%~-48%` 性能回退；`--enable-unified-memory` 在 SGLang 0.5.22 上明确不支持 `Qwen4-Exp`。
 
 ## 5. License
 
