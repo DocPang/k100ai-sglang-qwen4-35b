@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1020"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="barBlue" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="barCyan" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="barPurple" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#6d28d9"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="640" rx="16" fill="url(#bg)"/>
+
+  <!-- Header -->
+  <text x="48" y="54" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="26" font-weight="700">Qwen4-35B-A3B on Hygon K100AI (gfx928) — SGLang R22 Performance</text>
+  <text x="48" y="82" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="14">Single-Card (TP=1, 64 GB HBM) · Experts-Only W8A8 INT8 · Persistent FFN Monokernel (19→1) · MTP=0 Zero-Copy In-Place GDN · INT8 Shared PLE</text>
+
+  <!-- KPI Cards -->
+  <g transform="translate(48, 106)">
+    <rect width="260" height="92" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <text x="18" y="28" fill="#94a3b8" font-family="sans-serif" font-size="12" font-weight="600">SINGLE-STREAM DECODE (C=1)</text>
+    <text x="18" y="64" fill="#38bdf8" font-family="sans-serif" font-size="30" font-weight="700">73.7 tok/s</text>
+    <text x="18" y="82" fill="#cbd5e1" font-family="sans-serif" font-size="11">Peak 81.2 tok/s · TTFT 247 ms · 32.6 ms/step</text>
+  </g>
+  <g transform="translate(328, 106)">
+    <rect width="260" height="92" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <text x="18" y="28" fill="#94a3b8" font-family="sans-serif" font-size="12" font-weight="600">HIGH-CONCURRENCY DECODE (C=24)</text>
+    <text x="18" y="64" fill="#34d399" font-family="sans-serif" font-size="30" font-weight="700">397.2 tok/s</text>
+    <text x="18" y="82" fill="#cbd5e1" font-family="sans-serif" font-size="11">Peak Step 414.9 tok/s · 16.6 tok/s per req</text>
+  </g>
+  <g transform="translate(608, 106)">
+    <rect width="260" height="92" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <text x="18" y="28" fill="#94a3b8" font-family="sans-serif" font-size="12" font-weight="600">FFN MONOKERNEL FUSION</text>
+    <text x="18" y="64" fill="#a78bfa" font-family="sans-serif" font-size="30" font-weight="700">19 → 1</text>
+    <text x="18" y="82" fill="#cbd5e1" font-family="sans-serif" font-size="11">240 persistent blocks · -738 launches/step · cos 0.99999</text>
+  </g>
+  <g transform="translate(888, 106)">
+    <rect width="264" height="92" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <text x="18" y="28" fill="#94a3b8" font-family="sans-serif" font-size="12" font-weight="600">MTP=0 GDN STATE COPY</text>
+    <text x="18" y="64" fill="#fbbf24" font-family="sans-serif" font-size="30" font-weight="700">0 Bytes</text>
+    <text x="18" y="82" fill="#cbd5e1" font-family="sans-serif" font-size="11">In-place ssm_state update · skips 1.44 GB/step</text>
+  </g>
+
+  <!-- Left Chart: Single-Card Throughput Scaling (C=1..24) -->
+  <g transform="translate(48, 224)">
+    <rect width="670" height="368" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <text x="24" y="34" fill="#f1f5f9" font-family="sans-serif" font-size="16" font-weight="700">Single-Card Decode Throughput Scaling (R22, TP=1)</text>
+    <text x="24" y="54" fill="#94a3b8" font-family="sans-serif" font-size="12">Aggregate decode throughput (tok/s) &amp; peak step throughput across C=1 to C=24</text>
+
+    <!-- Grid lines (0 to 440 tok/s, y=316 to y=86, height=230) -->
+    <g stroke="#334155" stroke-width="1" stroke-dasharray="4,4">
+      <line x1="64" y1="316" x2="640" y2="316"/>
+      <line x1="64" y1="264" x2="640" y2="264"/>
+      <line x1="64" y1="211" x2="640" y2="211"/>
+      <line x1="64" y1="159" x2="640" y2="159"/>
+      <line x1="64" y1="107" x2="640" y2="107"/>
+    </g>
+    <g fill="#94a3b8" font-family="sans-serif" font-size="11" text-anchor="end">
+      <text x="56" y="320">0</text>
+      <text x="56" y="268">100</text>
+      <text x="56" y="215">200</text>
+      <text x="56" y="163">300</text>
+      <text x="56" y="111">400</text>
+    </g>
+
+    <!-- Bars: scale = 230 / 440 = 0.5227 px per tok/s -->
+    <!-- C=1: dec=73.7 (38.5px), peak=79.0 (41.3px) -->
+    <g transform="translate(92, 0)">
+      <rect x="0" y="277.5" width="34" height="38.5" rx="4" fill="url(#barBlue)"/>
+      <text x="17" y="271" fill="#e2e8f0" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle">73.7</text>
+      <rect x="38" y="274.7" width="34" height="41.3" rx="4" fill="url(#barCyan)"/>
+      <text x="55" y="268" fill="#6ee7b7" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle">79.0</text>
+      <text x="36" y="336" fill="#cbd5e1" font-family="sans-serif" font-size="12" font-weight="600" text-anchor="middle">C=1</text>
+      <text x="36" y="352" fill="#94a3b8" font-family="sans-serif" font-size="10" text-anchor="middle">73.7/req</text>
+    </g>
+
+    <!-- C=4: dec=173.3 (90.6px), peak=183.6 (96.0px) -->
+    <g transform="translate(204, 0)">
+      <rect x="0" y="225.4" width="34" height="90.6" rx="4" fill="url(#barBlue)"/>
+      <text x="17" y="219" fill="#e2e8f0" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle">173.3</text>
+      <rect x="38" y="220.0" width="34" height="96.0" rx="4" fill="url(#barCyan)"/>
+      <text x="55" y="213" fill="#6ee7b7" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle">183.6</text>
+      <text x="36" y="336" fill="#cbd5e1" font-family="sans-serif" font-size="12" font-weight="600" text-anchor="middle">C=4</text>
+      <text x="36" y="352" fill="#94a3b8" font-family="sans-serif" font-size="10" text-anchor="middle">43.3/req</text>
+    </g>
+
+    <!-- C=8: dec=205.6 (107.5px), peak=209.5 (109.5px) -->
+    <g transform="translate(316, 0)">
+      <rect x="0" y="208.5" width="34" height="107.5" rx="4" fill="url(#barBlue)"/>
+      <text x="17" y="202" fill="#e2e8f0" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle">205.6</text>
+      <rect x="38" y="206.5" width="34" height="109.5" rx="4" fill="url(#barCyan)"/>
+      <text x="55" y="199" fill="#6ee7b7" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle">209.5</text>
+      <text x="36" y="336" fill="#cbd5e1" font-family="sans-serif" font-size="12" font-weight="600" text-anchor="middle">C=8</text>
+      <text x="36" y="352" fill="#94a3b8" font-family="sans-serif" font-size="10" text-anchor="middle">25.7/req</text>
+    </g>
+
+    <!-- C=16: dec=330.4 (172.7px), peak=335.2 (175.2px) -->
+    <g transform="translate(428, 0)">
+      <rect x="0" y="143.3" width="34" height="172.7" rx="4" fill="url(#barBlue)"/>
+      <text x="17" y="137" fill="#e2e8f0" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle">330.4</text>
+      <rect x="38" y="140.8" width="34" height="175.2" rx="4" fill="url(#barCyan)"/>
+      <text x="55" y="134" fill="#6ee7b7" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle">335.2</text>
+      <text x="36" y="336" fill="#cbd5e1" font-family="sans-serif" font-size="12" font-weight="600" text-anchor="middle">C=16</text>
+      <text x="36" y="352" fill="#94a3b8" font-family="sans-serif" font-size="10" text-anchor="middle">20.6/req</text>
+    </g>
+
+    <!-- C=24: dec=397.2 (207.6px), peak=414.9 (216.9px) -->
+    <g transform="translate(540, 0)">
+      <rect x="0" y="108.4" width="34" height="207.6" rx="4" fill="url(#barBlue)"/>
+      <text x="17" y="102" fill="#e2e8f0" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle">397.2</text>
+      <rect x="38" y="99.1" width="34" height="216.9" rx="4" fill="url(#barCyan)"/>
+      <text x="55" y="92" fill="#6ee7b7" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle">414.9</text>
+      <text x="36" y="336" fill="#cbd5e1" font-family="sans-serif" font-size="12" font-weight="600" text-anchor="middle">C=24</text>
+      <text x="36" y="352" fill="#94a3b8" font-family="sans-serif" font-size="10" text-anchor="middle">16.6/req</text>
+    </g>
+
+    <!-- Legend -->
+    <rect x="440" y="66" width="12" height="12" rx="2" fill="url(#barBlue)"/>
+    <text x="458" y="76" fill="#cbd5e1" font-family="sans-serif" font-size="11">Sustained Decode</text>
+    <rect x="562" y="66" width="12" height="12" rx="2" fill="url(#barCyan)"/>
+    <text x="580" y="76" fill="#cbd5e1" font-family="sans-serif" font-size="11">Peak Step</text>
+  </g>
+
+  <!-- Right Panel: R22 Architecture & Kernel Microbenchmarks -->
+  <g transform="translate(738, 224)">
+    <rect width="414" height="368" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <text x="24" y="34" fill="#f1f5f9" font-family="sans-serif" font-size="16" font-weight="700">R22 Key Kernel &amp; System Highlights</text>
+    <text x="24" y="54" fill="#94a3b8" font-family="sans-serif" font-size="12">Native gfx928 HIP extensions (HIP Graph safe, lossless)</text>
+
+    <!-- Block 1 -->
+    <g transform="translate(24, 74)">
+      <rect width="366" height="80" rx="8" fill="#0f172a" stroke="#334155"/>
+      <text x="14" y="24" fill="#a78bfa" font-family="sans-serif" font-size="13" font-weight="700">1. Persistent FFN Monokernel (240 Blocks)</text>
+      <text x="14" y="44" fill="#cbd5e1" font-family="sans-serif" font-size="11.5">Norm + HC Mix + Router/Top8 + Shared + MoE + Combine</text>
+      <text x="14" y="64" fill="#38bdf8" font-family="sans-serif" font-size="11.5" font-weight="600">M=1: 112.6 µs (1.68×) · M=4: 227.3 µs · Barrier: 1.27 µs</text>
+    </g>
+
+    <!-- Block 2 -->
+    <g transform="translate(24, 168)">
+      <rect width="366" height="80" rx="8" fill="#0f172a" stroke="#334155"/>
+      <text x="14" y="24" fill="#34d399" font-family="sans-serif" font-size="13" font-weight="700">2. MTP=0 Zero-Copy In-Place GDN State</text>
+      <text x="14" y="44" fill="#cbd5e1" font-family="sans-serif" font-size="11.5">Writes ssm_state directly in-place at cache_steps=1</text>
+      <text x="14" y="64" fill="#34d399" font-family="sans-serif" font-size="11.5" font-weight="600">Eliminates 1.44 GB/step scatter · Radix tracking intact</text>
+    </g>
+
+    <!-- Block 3 -->
+    <g transform="translate(24, 262)">
+      <rect width="366" height="84" rx="8" fill="#0f172a" stroke="#334155"/>
+      <text x="14" y="24" fill="#fbbf24" font-family="sans-serif" font-size="13" font-weight="700">3. R21 + R20 Foundation Retained</text>
+      <text x="14" y="44" fill="#cbd5e1" font-family="sans-serif" font-size="11.5">Wave64-parallel MoE (M=9..64) · 31× empty-track exit</text>
+      <text x="14" y="64" fill="#cbd5e1" font-family="sans-serif" font-size="11.5">Shared INT8 PLE (19.4 GiB) · 25s cold weight load</text>
+    </g>
+  </g>
+
+  <!-- Footer -->
+  <text x="48" y="618" fill="#64748b" font-family="sans-serif" font-size="11">Hygon K100AI (gfx928, 120 CUs, 64 GB HBM) · DTK 26.10 · SGLang 0.5.22 · Adaptive EAGLE MTP (3→1→0) · 128K/1M Context</text>
+</svg>
