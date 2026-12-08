@@ -2,6 +2,8 @@
 
 面向 **海光 K100AI（`gfx928`, 64GB HBM, 120 CUs, Wave64）** 与 **SGLang 0.5.22 + DTK 26.10** 的 **Qwen4-35B-A3B** 单卡（`TP=1`）及多卡水平扩展（`N×TP=1`）开源推理优化包。
 
+![K100AI SGLang R20 Performance](./assets/r20_performance.svg)
+
 通过 **14 个手写 `gfx928` 原生 HIP 核函数** + **Experts-Only W8A8 INT8 量化** + **跨卡共享 Per-Row INT8 PLE** + **Mamba 状态槽位瘦身（`5→3`）** + **K100AI 自适应 MTP 调度**，在单张 K100AI（128K 上下文）上实现：
 
 - **单并发 (`C=1`, Adaptive MTP=3)**：**`69.1 tok/s` 纯 Decode**（`E2E 63.5 tok/s`，`TTFT 269 ms`）；
