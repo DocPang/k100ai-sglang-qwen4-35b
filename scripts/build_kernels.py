@@ -32,6 +32,13 @@ TARGETS = [
     ("gfx928_gdn_verify", "gfx928_gdn_verify.hip", "ext_build_gdn_verify"),
     ("gfx928_mamba_scatter_v2", "gfx928_mamba_scatter_v2.hip", "ext_build_mamba_scatter_v2"),
     ("gfx928_hc_sw16_r20", "gfx928_hc_sw16_r20.hip", "ext_build_hc_sw16_r20"),
+    # R21–R22 Kernels (Zero-Bucket / Wave64-Bucket MoE, Early-Exit Scatter, Persistent FFN Monokernel, MTP=0 In-Place GDN)
+    ("gfx928_int8_moe_r21", "gfx928_int8_moe_r21.hip", "ext_build_moe_r21"),
+    ("gfx928_int8_moe_v2_r21", "gfx928_int8_moe_v2_r21.hip", "ext_build_moe_v2_r21"),
+    ("gfx928_int8_moe_v3_fb_r21", "gfx928_int8_moe_v3_fb_r21.hip", "ext_build_moe_v3_fb_r21"),
+    ("gfx928_mamba_scatter_v2_r21", "gfx928_mamba_scatter_v2_r21.hip", "ext_build_mamba_scatter_v2_r21"),
+    ("gfx928_ffn_monokernel_r22", "gfx928_ffn_monokernel_r22.hip", "ext_build_ffn_mono_r22"),
+    ("gfx928_gdn_verify_r22", "gfx928_gdn_verify_r22.hip", "ext_build_gdn_verify_r22"),
 ]
 
 
