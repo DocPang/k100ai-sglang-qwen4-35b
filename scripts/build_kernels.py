@@ -39,6 +39,9 @@ TARGETS = [
     ("gfx928_mamba_scatter_v2_r21", "gfx928_mamba_scatter_v2_r21.hip", "ext_build_mamba_scatter_v2_r21"),
     ("gfx928_ffn_monokernel_r22", "gfx928_ffn_monokernel_r22.hip", "ext_build_ffn_mono_r22"),
     ("gfx928_gdn_verify_r22", "gfx928_gdn_verify_r22.hip", "ext_build_gdn_verify_r22"),
+    # R23 Kernels (Barrier-Free GDN Fused Pre/Post & Optional Native HIP ReplaySSM)
+    ("r23_gdnmono_gfx928", "r23_gdnmono_gfx928.hip", "ext_build_gdn_mono_r23"),
+    ("r23_replayssm_gfx928", "r23_replayssm_gfx928.hip", "ext_build_replayssm_r23"),
 ]
 
 
