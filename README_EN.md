@@ -14,7 +14,7 @@
 
 - **Single-Card ~1M Context Fresh Prefill (+29.5% vs R34)**: Sustained **`2,240.0 tok/s`** at `952,910` tokens (vs R34 `1,729.6 tok/s`) and **`2,372.5 tok/s`** at `820,969` tokens (vs R34 `1,991.7 tok/s`, **+19.1%**), with **100% exact Needle-in-a-Haystack (NIH)** recall at 64K and 256K.
 - **Dual-Profile Launch (`1M KV` vs `Fast-Prefill 576K KV`)**: R35 itself **does not sacrifice prefill speed**. The default `PROFILE=1m` uses `--chunked-prefill-size 2048 --mem-fraction-static 0.81` to lower activation peak VRAM and fit **~1M KV tokens** on a single 64 GB card (~10–15% shorter-context prefill trade-off). If ~576K KV suffices, switch to `PROFILE=fast-prefill` (`--chunked-prefill-size 4096 --mem-fraction-static 0.74`) to keep all R35 optimizations while restoring **4K `4,316 tok/s` / 32K `3,929 tok/s`**.
-- **Rigorous DFlash2 Decode Speed Range (`block_size=4`, `fp8_e4m3` Draft KV)**: Single-stream `C=1` spans **`40.9 – 83.2 tok/s`** depending on acceptance length (`1.48 – 3.45`: creative Chinese prose `40.9`, technical QA `73.1`, Python code `76.6`, competition math with `think=True` `83.2`). Single-card concurrency scales up to **`212.9 tok/s`** aggregate at `C=8`.
+- **DFlash2 Decode Speed Distribution & Concurrency Ceilings**: Single-stream `C=1` (`block_size=4`, `fp8_e4m3` Draft KV) averages **~75 tok/s** across typical workloads (**`65 – 85 tok/s`** main band for QA/coding/math, **`40.9 tok/s`** lower bound for open-ended prose, up to **`96.1 tok/s`** for rigid JSON templates). Low-latency interactive mode (`R35 + DFlash2`) peaks at **`212.9 tok/s`** (`26.6/req`) at `C=8`; high-concurrency pure-decode / Adaptive-MTP mode scales to **`389.7 – 398.7 tok/s`** on a single card (`C=24`) and **`695.1 tok/s`** on 4 cards (`C=64`).
 - **Native `gfx928` Triton Structured Outputs (`bitmask_ops_gfx928.py`)**: Zero-fallback in-place bitwise logits masking for JSON Schema / xgrammar constrained decoding.
 - **Qwen4 Reasoning Parser (`#56330` Fix) & Tool Calling**: `--reasoning-parser qwen4` splits on the last `</think>` in non-streaming mode so literal `</think>` tokens inside reasoning traces never leak into `content`, paired with verified `--tool-call-parser qwen3_coder`.
 
@@ -22,23 +22,44 @@
 
 ## Verified Benchmarks (Single Card Hygon K100AI 64 GB, `TP=1`)
 
-### 1. Single-Stream Decode Speed Range by Task & Acceptance Length (`C=1`, `384 tokens`, `temperature=0.0`)
+### 1. Single-Stream Decode Speed Distribution Across 6 Workloads (`C=1`, `384 tokens`, `temperature=0.0`)
 
-| Workload | Thinking Mode | Avg Accept Len (`bs=4`) | Latency (`384 tok`) | Decode Speed (`C=1`) |
-|---|---|---:|---:|---:|
-| **Math Reasoning (Proof)** | `think=True` | **3.45** / 4 | 4.62 s | **83.2 tok/s** |
-| **Code Generation (Python RB-Tree)** | `think=False` | **3.00** / 4 | 5.01 s | **76.6 tok/s** |
-| **Technical QA (GPU/DCU Arch)** | `think=False` | **2.92** / 4 | 5.25 s | **73.1 tok/s** |
-| **Creative Chinese Prose (Low Predictability)** | `think=False` | **1.48** / 4 | 9.39 s | **40.9 tok/s** |
+![Qwen4-35B-A3B R35 Decode Speed Distribution & Concurrency Ceilings](./assets/r35_decode_distribution.svg)
 
-### 2. Multi-Concurrency Decode Scaling (Technical QA, `256 tok/req`, CUDA Graph `bs=1/2/4/8`)
+| Workload | Thinking Mode | Avg Accept Len (`bs=4`) | Latency (`384 tok`) | Decode Speed (`C=1`) | Traffic Zone |
+|---|---|---:|---:|---:|---|
+| **Rigid JSON Array Template (15 Cities)** | `think=False` | **3.80** / 4 | 4.00 s | **96.1 tok/s** | Narrow right tail (near ~98 physical wall) |
+| **Boilerplate Code Completion (10 Dataclasses)** | `think=False` | **3.83** / 4 | 4.42 s | **86.8 tok/s** | High-predictability boilerplate |
+| **Math Reasoning (Proof)** | `think=True` | **3.45** / 4 | 4.62 s | **83.2 tok/s** | Main workhorse band (reasoning) |
+| **Code Generation (Python RB-Tree)** | `think=False` | **3.00** / 4 | 5.01 s | **76.6 tok/s** | Main workhorse band (coding) |
+| **Technical QA (GPU/DCU Arch)** | `think=False` | **2.92** / 4 | 5.25 s | **73.1 tok/s** | Main workhorse band (QA) |
+| **Creative Chinese Prose (Low Predictability)** | `think=False` | **1.48** / 4 | 9.39 s | **40.9 tok/s** | Common lower band (open chat / high-temp) |
 
-| Concurrency (`C`) | Total Tokens | Wall Time | Aggregate Throughput | Per-Request Speed |
-|---:|---:|---:|---:|---:|
-| **C=1** | 256 | 3.32 s | **77.0 tok/s** | 77.0 tok/s |
-| **C=2** | 512 | 4.80 s | **106.6 tok/s** | 53.3 tok/s |
-| **C=4** | 1,024 | 5.73 s | **178.8 tok/s** | 44.7 tok/s |
-| **C=8** | 2,048 | 9.62 s | **212.9 tok/s** | 26.6 tok/s |
+> **Why headline ~75 tok/s (65–85 main band) instead of 96 tok/s?** With DFlash2 `block_size=4`, each verification step takes ~39–41 ms and emits at most 4 tokens (physical ceiling ~98 tok/s). Reaching 95+ tok/s requires `accept_len >= 3.80` (>95% draft accuracy), which occurs rarely outside rigid JSON/boilerplate. Conversely, open-ended chat/writing and `temperature=0.6–0.8` frequently land in the `40–55 tok/s` lower band. Following industry standards (Artificial Analysis, vLLM, SGLang), we report the typical P50 band alongside `accept_len`, `temperature`, and explicit tail bounds.
+
+### 2. Multi-Concurrency Scaling & High-Concurrency Ceilings (Interactive vs. Max-Throughput)
+
+#### 2A. R35 + DFlash2 Low-Latency Interactive Mode (Recommended `C <= 8` per card, CUDA Graph `bs=1/2/4/8`)
+
+| Concurrency (`C`) | Total Tokens | Wall Time | Aggregate Throughput | Per-Request Speed | Notes |
+|---:|---:|---:|---:|---:|---|
+| **C=1** | 256 | 3.32 s | **77.0 tok/s** | 77.0 tok/s | CUDA Graph + DFlash2 |
+| **C=2** | 512 | 4.80 s | **106.6 tok/s** | 53.3 tok/s | CUDA Graph + DFlash2 |
+| **C=4** | 1,024 | 5.73 s | **178.8 tok/s** | 44.7 tok/s | CUDA Graph + DFlash2 |
+| **C=8** | 2,048 | 9.62 s | **212.9 tok/s** | 26.6 tok/s | **R35+DFlash2 interactive sweet spot** |
+| **C=16** | 4,096 | 20.97 s | **195.3 tok/s** | 12.2 tok/s | Exceeds `bs=8` graph & still verifies `16x4` draft tokens |
+
+#### 2B. High-Concurrency Throughput Ceilings (Pure Decode / Adaptive-MTP Auto-Disable at `C >= 8`)
+
+> **Dynamic Speculative Disable Note**: R20–R23 used **Adaptive MTP (`configs/adaptive_mtp_k100ai_r20.json`)**, automatically disabling speculation (`accept_len=1.00`) when `C >= 8` to scale pure-decode bandwidth. R35 prioritizes **1M KV + low-concurrency interactive latency (`C <= 8`)** and does not yet auto-disable DFlash2 at high batch sizes. For batch/high-concurrency workloads, drop `--speculative-*` and widen `--cuda-graph-bs-decode 1 2 4 8 16 24` (or use Adaptive MTP) to reach the verified ceilings below:
+
+| Deployment & Mode | Concurrency (`C`) | Aggregate Throughput | Per-Request Speed | Notes |
+|---|---:|---:|---:|---|
+| **Single Card · Adaptive MTP (R23, auto-off @ C>=8)** | **C=16** | **302.7 tok/s** | 18.9 tok/s | Pure decode throughput (TTFT 702 ms) |
+| **Single Card · Adaptive MTP (R23 Combo)** | **C=24** | **389.7 tok/s** | 16.2 tok/s | Pure decode throughput (TTFT 706 ms) |
+| **Single Card · Pure Decode (R15 Baseline)** | **C=24** | **398.7 tok/s** | 16.6 tok/s | **Single-card ceiling (~400 tok/s)** |
+| **4-Card Cluster · Adaptive MTP (HCU 4–7 Router)** | **C=32** | **428.0 tok/s** | 20.3 tok/s | End-to-end cluster throughput |
+| **4-Card Cluster · Adaptive MTP (HCU 4–7 Router)** | **C=64** | **695.1 tok/s** | 16.6 tok/s | **4-card cluster ceiling (~695 tok/s)** |
 
 ### 3. Apples-to-Apples Prefill: R34 vs R35 (`chunked-prefill-size=2048`, 1M KV Profile)
 
