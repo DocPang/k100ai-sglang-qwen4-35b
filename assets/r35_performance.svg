@@ -30,42 +30,41 @@
   <rect width="1200" height="640" rx="16" fill="url(#bg)"/>
 
   <!-- Header -->
-  <text x="48" y="52" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="25" font-weight="700">Qwen4-35B-A3B on Hygon K100AI (gfx928) — SGLang R35 + Bitmask</text>
-  <text x="48" y="80" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="13.5">Single-Card 64 GB (TP=1, 1M Context) · 512 MiB QSA Indexer/MQA Scratch · DFlash2 (bs=4, FP8 Draft KV) · Qwen4 #56330 Parser · Triton Bitmask</text>
+  <text x="48" y="52" fill="#f8fafc" font-family="PingFang SC,Microsoft YaHei,Noto Sans CJK SC,-apple-system,sans-serif" font-size="25" font-weight="700">海光 K100AI (gfx928) · Qwen4-35B-A3B SGLang R35 + Bitmask 性能总览</text>
+  <text x="48" y="80" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,Noto Sans CJK SC,-apple-system,sans-serif" font-size="13.5">单卡 64 GB (TP=1, 1M 上下文) · 512 MiB QSA/MQA 持久缓存 · DFlash2 (bs=4, FP8 Draft KV) · Qwen4 #56330 解析器 · Triton Bitmask</text>
 
   <!-- KPI Cards -->
   <g transform="translate(48, 102)">
     <rect width="260" height="90" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="18" y="27" fill="#94a3b8" font-family="sans-serif" font-size="11.5" font-weight="600">WARM PREFILL PEAK (4K–32K)</text>
+    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">预填充峰值 (4K–32K Warm)</text>
     <text x="18" y="61" fill="#38bdf8" font-family="sans-serif" font-size="29" font-weight="700">4,316 tok/s</text>
-    <text x="18" y="79" fill="#cbd5e1" font-family="sans-serif" font-size="11">32K Warm: 3,929 tok/s (+37% vs R28)</text>
+    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">32K 达 3,929 tok/s (较 R28 +37%)</text>
   </g>
   <g transform="translate(328, 102)">
     <rect width="260" height="90" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="18" y="27" fill="#94a3b8" font-family="sans-serif" font-size="11.5" font-weight="600">~1M FRESH PREFILL (953K TOK)</text>
+    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">单卡 ~1M 冷启预填充 (953K)</text>
     <text x="18" y="61" fill="#34d399" font-family="sans-serif" font-size="29" font-weight="700">2,240 tok/s</text>
-    <text x="18" y="79" fill="#cbd5e1" font-family="sans-serif" font-size="11">Single 64 GB Card · 64K &amp; 256K NIH 100%</text>
+    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">单卡 64 GB 零 OOM · 64K/256K 召回 100%</text>
   </g>
   <g transform="translate(608, 102)">
     <rect width="260" height="90" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="18" y="27" fill="#94a3b8" font-family="sans-serif" font-size="11.5" font-weight="600">DECODE (DFLASH2 bs=4)</text>
+    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">投机解码 (DFlash2 bs=4)</text>
     <text x="18" y="61" fill="#a78bfa" font-family="sans-serif" font-size="29" font-weight="700">73.4 tok/s</text>
-    <text x="18" y="79" fill="#cbd5e1" font-family="sans-serif" font-size="11">C=1 Single · C=2 Graph: 104.6 tok/s agg</text>
+    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">单并发 C=1 · 2 并发总吞吐 104.6 tok/s</text>
   </g>
   <g transform="translate(888, 102)">
     <rect width="264" height="90" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="18" y="27" fill="#94a3b8" font-family="sans-serif" font-size="11.5" font-weight="600">PRODUCTION CAPABILITIES</text>
+    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">生产级 Agent 特性</text>
     <text x="18" y="61" fill="#fbbf24" font-family="sans-serif" font-size="27" font-weight="700">1M + JSON</text>
-    <text x="18" y="79" fill="#cbd5e1" font-family="sans-serif" font-size="11">Triton Bitmask · Qwen4 #56330 · Tool Call</text>
+    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">Triton Bitmask · #56330 思考修复 · 工具调用</text>
   </g>
 
   <!-- Left Panel: 1M Context Fresh Prefill Scaling Curve -->
   <g transform="translate(48, 216)">
     <rect width="670" height="376" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="24" y="34" fill="#f1f5f9" font-family="sans-serif" font-size="16" font-weight="700">R35 Single-Card Fresh Prefill Scaling: 5.5K → 953K (~1M) Tokens</text>
-    <text x="24" y="54" fill="#94a3b8" font-family="sans-serif" font-size="12">Measured on 1× Hygon K100AI 64 GB (TP=1, FP8 KV + 512 MiB QSA Scratch + Fast TopK-512)</text>
+    <text x="24" y="34" fill="#f1f5f9" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="16" font-weight="700">R35 单卡长上下文冷启预填充曲线：5.5K → 953K (~1M) Tokens</text>
+    <text x="24" y="54" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12">实测环境：单卡海光 K100AI 64 GB (TP=1, FP8 KV + 512 MiB QSA 缓存 + Fast TopK-512)</text>
 
-    <!-- Plot area: x=68..640 (w=572), y=88..316 (h=228), y-scale: 0..4500 tok/s -->
     <g stroke="#334155" stroke-width="1" stroke-dasharray="3,4">
       <line x1="68" y1="88" x2="640" y2="88"/>
       <line x1="68" y1="138.7" x2="640" y2="138.7"/>
@@ -75,7 +74,6 @@
     </g>
     <line x1="68" y1="316" x2="640" y2="316" stroke="#475569" stroke-width="1.5"/>
 
-    <!-- Y-Axis Labels -->
     <g fill="#94a3b8" font-family="sans-serif" font-size="11" text-anchor="end">
       <text x="60" y="92">4,500</text>
       <text x="60" y="143">3,500</text>
@@ -84,23 +82,9 @@
       <text x="60" y="295">500</text>
     </g>
 
-    <!-- X positions (9 points evenly spaced across 68..640, step=71.5):
-         5.5K: 68, 11K: 139.5, 45K: 211, 87K: 282.5, 264K: 354, 392K: 425.5, 542K: 497, 821K: 568.5, 953K: 640
-         Y = 316 - (val / 4500) * 228
-         3239 -> 151.9
-         3593 -> 134.0
-         3597 -> 133.8
-         3483 -> 139.5
-         3048 -> 161.6
-         2718 -> 178.3
-         2625 -> 183.0
-         2373 -> 195.8
-         2240 -> 202.5
-    -->
     <path d="M 68 151.9 L 139.5 134.0 L 211 133.8 L 282.5 139.5 L 354 161.6 L 425.5 178.3 L 497 183.0 L 568.5 195.8 L 640 202.5 L 640 316 L 68 316 Z" fill="url(#areaBlue)"/>
     <path d="M 68 151.9 L 139.5 134.0 L 211 133.8 L 282.5 139.5 L 354 161.6 L 425.5 178.3 L 497 183.0 L 568.5 195.8 L 640 202.5" fill="none" stroke="url(#lineCyan)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
 
-    <!-- Data points + Value labels -->
     <g font-family="sans-serif" font-size="11" font-weight="600" text-anchor="middle">
       <circle cx="68" cy="151.9" r="4.5" fill="#38bdf8" stroke="#0b1020" stroke-width="2"/>
       <text x="76" y="142" fill="#e0f2fe">3,239</text>
@@ -132,7 +116,6 @@
       <text x="628" y="191" fill="#f3e8ff">2,240</text>
     </g>
 
-    <!-- X-Axis Labels -->
     <g fill="#94a3b8" font-family="sans-serif" font-size="11" text-anchor="middle">
       <text x="68" y="335">5.5K</text>
       <text x="139.5" y="335">11K</text>
@@ -144,18 +127,17 @@
       <text x="568.5" y="335">821K</text>
       <text x="634" y="335">953K</text>
     </g>
-    <text x="354" y="359" fill="#64748b" font-family="sans-serif" font-size="11" text-anchor="middle">Fresh Input Context Length (tokens) · 953K prefill completes in 425.4s on a single 64 GB K100AI</text>
+    <text x="354" y="359" fill="#64748b" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11" text-anchor="middle">输入上下文长度 (tokens) · 953K 冷启预填充仅需 425.4 秒即可在单张 64 GB K100AI 完成</text>
   </g>
 
   <!-- Right Panel: R28 -> R35 Optimization Ladder & Highlights -->
   <g transform="translate(742, 216)">
     <rect width="410" height="376" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="22" y="34" fill="#f1f5f9" font-family="sans-serif" font-size="16" font-weight="700">Prefill Optimization Ladder (32K Warm)</text>
-    <text x="22" y="54" fill="#94a3b8" font-family="sans-serif" font-size="12">Single-card 32K prefill throughput (tok/s)</text>
+    <text x="22" y="34" fill="#f1f5f9" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="16" font-weight="700">预填充优化演进 (32K Warm)</text>
+    <text x="22" y="54" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12">单卡 32K 预填充吞吐演进 (tok/s)</text>
 
-    <!-- Horizontal Bars (max 4200 -> width 250px) -->
     <g font-family="sans-serif" font-size="11.5">
-      <text x="22" y="88" fill="#cbd5e1">R28 Base</text>
+      <text x="22" y="88" fill="#cbd5e1">R28 基线</text>
       <rect x="108" y="75" width="171" height="18" rx="4" fill="url(#barSlate)"/>
       <text x="286" y="88" fill="#94a3b8" font-weight="600">2,866 tok/s</text>
 
@@ -172,21 +154,18 @@
       <text x="348" y="178" fill="#6ee7b7" font-weight="700">3,929</text>
     </g>
 
-    <!-- Divider -->
     <line x1="22" y1="205" x2="388" y2="205" stroke="#334155" stroke-width="1"/>
 
-    <!-- R24-R35 Key Upgrades -->
-    <text x="22" y="230" fill="#f1f5f9" font-family="sans-serif" font-size="14" font-weight="700">What's New in R24 → R35 + Bitmask</text>
-    <g font-family="sans-serif" font-size="11.8" fill="#cbd5e1">
-      <text x="22" y="254"><tspan fill="#38bdf8" font-weight="700">• R24–R27:</tspan> Wave64 MoE fb + Native Conv1d/MQA HIP</text>
-      <text x="22" y="276"><tspan fill="#38bdf8" font-weight="700">• R29–R31:</tspan> HC fusion, MoE align &amp; 64KiB LDS guard</text>
-      <text x="22" y="298"><tspan fill="#34d399" font-weight="700">• R32–R33:</tspan> Pre-sorted QSA blocks + INT8 PLE SHM</text>
-      <text x="22" y="320"><tspan fill="#a78bfa" font-weight="700">• R34 Parser:</tspan> Qwen4 #56330 &lt;/think&gt; + Tool-Call</text>
-      <text x="22" y="342"><tspan fill="#fbbf24" font-weight="700">• R35 + Bitmask:</tspan> 512 MiB QSA/MQA scratch, fast</text>
-      <text x="32" y="359">TopK-512 (bs≥128) &amp; gfx928 Triton JSON Bitmask</text>
+    <text x="22" y="230" fill="#f1f5f9" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="14" font-weight="700">R24 → R35 + Bitmask 核心升级</text>
+    <g font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11.8" fill="#cbd5e1">
+      <text x="22" y="254"><tspan fill="#38bdf8" font-weight="700">• R24–R27：</tspan>Wave64 MoE 回退 + 原生 Conv1d/MQA</text>
+      <text x="22" y="276"><tspan fill="#38bdf8" font-weight="700">• R29–R31：</tspan>HC 融合、MoE 对齐与 64KiB LDS 保护</text>
+      <text x="22" y="298"><tspan fill="#34d399" font-weight="700">• R32–R33：</tspan>QSA 预排序块展开 + 共享内存 INT8 PLE</text>
+      <text x="22" y="320"><tspan fill="#a78bfa" font-weight="700">• R34 解析器：</tspan>Qwen4 #56330 思考修复 + 工具调用</text>
+      <text x="22" y="342"><tspan fill="#fbbf24" font-weight="700">• R35 + Bitmask：</tspan>512 MiB QSA/MQA 持久缓存、</text>
+      <text x="32" y="359">Fast TopK-512 (bs≥128) 与 Triton 结构化输出</text>
     </g>
   </g>
 
-  <!-- Footer -->
-  <text x="48" y="618" fill="#64748b" font-family="sans-serif" font-size="11">Hygon K100AI (gfx928, 64 GB) · DTK 26.10 · SGLang 0.5.22 · Qwen4-35B-A3B-EXPERTS-INT8 + DFlash2 · DocPang/k100ai-sglang-qwen4-35b</text>
+  <text x="48" y="618" fill="#64748b" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">Hygon K100AI (gfx928, 64 GB) · DTK 26.10 · SGLang 0.5.22 · Qwen4-35B-A3B-EXPERTS-INT8 + DFlash2 · DocPang/k100ai-sglang-qwen4-35b</text>
 </svg>
