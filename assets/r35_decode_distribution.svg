@@ -42,14 +42,13 @@
   <rect x="1" y="1" width="1198" height="538" rx="15" fill="none" stroke="#243042" stroke-width="1.5"/>
 
   <!-- Header -->
-  <text class="title" x="32" y="42">Qwen4-35B-A3B R35 + DFlash2 解码速率分布与并发吞吐上限（海光 K100AI 64 GB）</text>
-  <text class="subtitle" x="32" y="65">单流评测条件：C=1 · 384 tokens · temperature=0.0 · block_size=4 · fp8_e4m3 Draft KV · 单步校验 ~39–41 ms（理论上限 ~98 tok/s）</text>
+  <text class="title" x="32" y="42">Qwen4-35B-A3B R35 + DFlash2 解码速率分布与并发吞吐（单卡海光 K100AI 64 GB）</text>
+  <text class="subtitle" x="32" y="65">单流条件：C=1 · 384 tokens · temperature=0.0 · block_size=4 · fp8_e4m3 Draft KV · 单步 ~39–41 ms（理论上限 ~98 tok/s）</text>
 
   <!-- Left Panel Card -->
   <rect x="28" y="86" width="560" height="316" rx="12" fill="#161f2e" stroke="#263348" stroke-width="1"/>
-  <text class="panel-title" x="48" y="114">1. 六类任务单流解码速率实测（按平均接受长度排序）</text>
+  <text class="panel-title" x="48" y="114">1. 六类任务单流解码速率（按平均接受长度排序）</text>
 
-  <!-- Left Panel Grid & Ceiling -->
   <line x1="175" y1="132" x2="175" y2="372" stroke="#334155" stroke-width="1"/>
   <line x1="307" y1="132" x2="307" y2="372" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3"/>
   <line x1="439" y1="132" x2="439" y2="372" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3"/>
@@ -92,7 +91,6 @@
   <text class="val" x="500" y="352">96.1 tok/s</text>
   <text class="muted" x="572" y="352" text-anchor="end">3.80/4</text>
 
-  <!-- Left X-axis ticks -->
   <text class="muted" x="175" y="390" text-anchor="middle">0</text>
   <text class="muted" x="307" y="390" text-anchor="middle">40</text>
   <text class="muted" x="439" y="390" text-anchor="middle">80</text>
@@ -102,12 +100,10 @@
   <rect x="608" y="86" width="564" height="316" rx="12" fill="#161f2e" stroke="#263348" stroke-width="1"/>
   <text class="panel-title" x="628" y="114">2. 单流解码速率分布特征（按典型业务流量密度）</text>
 
-  <!-- Zones -->
   <rect x="755" y="160" width="87" height="172" rx="4" fill="#f59e0b" fill-opacity="0.12"/>
   <rect x="899" y="160" width="116" height="172" rx="4" fill="#38bdf8" fill-opacity="0.14"/>
   <rect x="1044" y="160" width="46" height="172" rx="4" fill="#f87171" fill-opacity="0.14"/>
 
-  <!-- Zone Titles -->
   <text class="badge-amber" x="798" y="140" text-anchor="middle">低可预测区间</text>
   <text class="muted" x="798" y="155" text-anchor="middle">开放写作 / 高温采样</text>
 
@@ -117,24 +113,19 @@
   <text class="badge-red" x="1067" y="140" text-anchor="middle">极值右尾</text>
   <text class="muted" x="1067" y="155" text-anchor="middle">结构化模板</text>
 
-  <!-- Grid -->
   <line x1="640" y1="215" x2="1140" y2="215" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3"/>
   <line x1="640" y1="274" x2="1140" y2="274" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3"/>
 
-  <!-- Skewed Distribution Curve -->
   <path d="M 678 332 C 720 330, 748 262, 790 256 C 826 250, 848 264, 878 248 C 910 230, 932 180, 962 180 C 996 180, 1018 232, 1040 280 C 1056 312, 1072 326, 1090 332 Z" fill="url(#curveFill)"/>
   <path d="M 678 332 C 720 330, 748 262, 790 256 C 826 250, 848 264, 878 248 C 910 230, 932 180, 962 180 C 996 180, 1018 232, 1040 280 C 1056 312, 1072 326, 1090 332" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
 
-  <!-- Theoretical Ceiling Line -->
   <line x1="1090" y1="160" x2="1090" y2="332" stroke="#f87171" stroke-width="1.5" stroke-dasharray="5 4"/>
   <text class="badge-red" x="1098" y="242">理论上限</text>
   <text class="muted" x="1098" y="258">~98 tok/s</text>
 
-  <!-- Axes -->
   <line x1="640" y1="160" x2="640" y2="332" stroke="#475569" stroke-width="1.2"/>
   <line x1="640" y1="332" x2="1140" y2="332" stroke="#475569" stroke-width="1.2"/>
 
-  <!-- Measured Dots -->
   <circle cx="760" cy="272" r="4.5" fill="#f59e0b" stroke="#0d1117" stroke-width="1.5"/>
   <text class="muted" x="752" y="264" text-anchor="end">40.9</text>
   <circle cx="966" cy="181" r="4.5" fill="#38bdf8" stroke="#0d1117" stroke-width="1.5"/>
@@ -144,7 +135,6 @@
   <circle cx="1079" cy="326" r="4.5" fill="#f87171" stroke="#0d1117" stroke-width="1.5"/>
   <text class="muted" x="1073" y="314" text-anchor="end">96.1</text>
 
-  <!-- Right X-axis ticks -->
   <text class="muted" x="669" y="350" text-anchor="middle">25</text>
   <text class="muted" x="755" y="350" text-anchor="middle">40</text>
   <text class="muted" x="842" y="350" text-anchor="middle">55</text>
@@ -160,19 +150,19 @@
   <text class="muted" x="1101" y="368" text-anchor="middle">4.0 acc</text>
   <text class="muted" x="890" y="390" text-anchor="middle">单流解码速率 (tok/s) 与对应平均接受长度 (accept_len / 4)</text>
 
-  <!-- Bottom Bar: Concurrency Ceiling Comparison -->
+  <!-- Bottom Bar: Pure Single-Card Modes -->
   <rect x="28" y="420" width="368" height="92" rx="10" fill="#161f2e" stroke="#263348" stroke-width="1"/>
-  <text class="badge-blue" x="46" y="446">单流解码典型值（P50 口径）</text>
+  <text class="badge-blue" x="46" y="446">单流典型速率（P50 口径）</text>
   <text class="kpi-num" x="46" y="476">~75 tok/s  <tspan font-size="13" font-weight="400" fill="#94a3b8">(常规 65–85)</tspan></text>
-  <text class="kpi-sub" x="46" y="498">下沿 40.9 (开放创作) · 峰值 96.1 (固定 JSON 模板)</text>
+  <text class="kpi-sub" x="46" y="498">开放创作下沿 40.9 · 固定 JSON 模板峰值 96.1</text>
 
   <rect x="416" y="420" width="368" height="92" rx="10" fill="#161f2e" stroke="#263348" stroke-width="1"/>
-  <text class="badge-amber" x="434" y="446">低延迟交互模式（R35 + DFlash2，单卡 C=8）</text>
-  <text class="kpi-num" x="434" y="476">212.9 tok/s  <tspan font-size="13" font-weight="400" fill="#94a3b8">(26.6 tok/s/req)</tspan></text>
-  <text class="kpi-sub" x="434" y="498">CUDA Graph bs=1/2/4/8；C=16 聚合吞吐为 195.3 tok/s</text>
+  <text class="badge-amber" x="434" y="446">低延迟交互模式（R35 + DFlash2）</text>
+  <text class="kpi-num" x="434" y="476">212.9 tok/s  <tspan font-size="13" font-weight="400" fill="#94a3b8">(C=8, 26.6/req)</tspan></text>
+  <text class="kpi-sub" x="434" y="498">CUDA Graph bs=1/2/4/8；C=16 聚合吞吐 195.3 tok/s</text>
 
   <rect x="804" y="420" width="368" height="92" rx="10" fill="#161f2e" stroke="#263348" stroke-width="1"/>
-  <text class="badge-red" x="822" y="446">高并发吞吐上限（纯解码 / 自适应 MTP）</text>
-  <text class="kpi-num" x="822" y="476">398.7 tok/s <tspan font-size="13" font-weight="400" fill="#94a3b8">单卡</tspan> · 695.1 <tspan font-size="13" font-weight="400" fill="#94a3b8">4卡</tspan></text>
-  <text class="kpi-sub" x="822" y="498">单卡 C=24 达 389.7–398.7 tok/s · 4卡 C=64 达 695.1 tok/s</text>
+  <text class="badge-red" x="822" y="446">高并发吞吐模式（纯解码 / 自适应 MTP）</text>
+  <text class="kpi-num" x="822" y="476">398.7 tok/s  <tspan font-size="13" font-weight="400" fill="#94a3b8">(C=24, 16.6/req)</tspan></text>
+  <text class="kpi-sub" x="822" y="498">单卡 C>=8 关闭投机验证后线性扩展，逼近 400 tok/s</text>
 </svg>
