@@ -126,6 +126,28 @@ PROFILE=fast-prefill ./scripts/launch_prod_r35_4to7.sh 4
 
 ---
 
+## FAQ
+
+### Q1: Why use DFlash2 instead of the native MTP module?
+- **Parallel block drafting & higher acceptance**: The native single-layer MTP drafts sequentially, yielding `accept_len ~2.3–2.5` (`60–69 tok/s` at `C=1`). DFlash2 is a lightweight 5-layer block-diffusion drafter (395M parameters) that proposes an entire token block in one pass, lifting typical QA/coding/math acceptance to `2.9–3.5 / 4` (`73–83 tok/s`, peaking at `96.1 tok/s` on rigid templates).
+- **~6.6 GB VRAM savings for 1M KV**: Native `Qwen4ExpForCausalLMMTP` weights consume **7.41 GB** VRAM, whereas DFlash2 requires only **~754 MB** (with `fp8_e4m3` + 2048 sliding-window Draft KV), freeing ~6.6 GB HBM for single-card 1M context allocation.
+- **Mathematically lossless**: Parallel block verification guarantees exact greedy parity and identical sampling distributions.
+
+### Q2: How to choose between `PROFILE=1m` and `PROFILE=fast-prefill`?
+- **`PROFILE=1m` (default)** uses `--chunked-prefill-size 2048 --mem-fraction-static 0.81` to lower activation peak VRAM and fit **~1M KV** on a single 64 GB card (~10–15% shorter-context prefill trade-off vs `chunk=4096`).
+- **`PROFILE=fast-prefill`** uses `--chunked-prefill-size 4096 --mem-fraction-static 0.74` for **~576K KV** while keeping all R35 kernels and reaching **4,316 / 3,929 tok/s** at 4K / 32K prefill.
+
+### Q3: Why does single-stream decode speed span `40.9–96.1 tok/s` across workloads?
+Speculative decoding throughput scales nearly linearly with `avg_accept_len` (`[1, 4]`) under a ~39–41 ms verification step (~98 tok/s theoretical ceiling). Standard QA, coding, and reasoning cluster in **65–85 tok/s** (~75 tok/s typical); open-ended prose or higher sampling temperatures (`temperature=0.6–0.8`) increase output entropy and settle in **40–55 tok/s**; rates above `95 tok/s` require `accept_len >= 3.80` (>95% draft accuracy) and appear primarily in rigid JSON or repetitive boilerplate.
+
+### Q4: How to maximize throughput for high-concurrency (`C > 8`) single-card workloads?
+R35 defaults to low-concurrency interactive latency (`C <= 8`) with DFlash2 active and CUDA Graphs captured for `bs=1/2/4/8` to preserve 1M KV VRAM (causing aggregate throughput at `C=16` to dip to `195.3 tok/s`). For high-concurrency batch serving, remove `--speculative-*` and widen `--cuda-graph-bs-decode 1 2 4 8 16 24` (or use `configs/adaptive_mtp_k100ai_r20.json` to auto-disable speculation at `C >= 8`), scaling single-card throughput to **389.7–398.7 tok/s** at `C=24`.
+
+### Q5: Why run offline quantization instead of loading existing community W8A8 INT8 checkpoints?
+Public community INT8 checkpoints typically target vLLM's `compressed-tensors` format and may strip the vision tower or alter layer-protection rules. Hygon SGLang 0.5.22 natively loads `quant_method: "w8a8_int8"` (routed MoE experts quantized per-channel to INT8, with attention, shared experts, GDN, and vision kept in BF16). Running `scripts/quantize_qwen4_w8a8_int8.py` converts the official BF16 checkpoint offline without a calibration dataset.
+
+---
+
 ## License
 
 Apache-2.0 — see [LICENSE](./LICENSE).
