@@ -31,39 +31,39 @@
 
   <!-- Header -->
   <text x="48" y="52" fill="#f8fafc" font-family="PingFang SC,Microsoft YaHei,Noto Sans CJK SC,-apple-system,sans-serif" font-size="25" font-weight="700">海光 K100AI (gfx928) · Qwen4-35B-A3B SGLang R35 + Bitmask 性能总览</text>
-  <text x="48" y="80" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,Noto Sans CJK SC,-apple-system,sans-serif" font-size="13.5">单卡 64 GB (TP=1, 1M 上下文) · 512 MiB QSA/MQA 持久缓存 · DFlash2 (bs=4, FP8 Draft KV) · Qwen4 #56330 解析器 · Triton Bitmask</text>
+  <text x="48" y="80" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,Noto Sans CJK SC,-apple-system,sans-serif" font-size="13.5">单卡 64 GB (TP=1) · 双挡位可选：1M KV (chunk=2048) / 高预填充 576K KV (chunk=4096) · DFlash2 bs=4 · Qwen4 #56330 · Triton Bitmask</text>
 
   <!-- KPI Cards -->
   <g transform="translate(48, 102)">
     <rect width="260" height="90" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">预填充峰值 (4K–32K Warm)</text>
+    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">预填充峰值 (chunk=4096)</text>
     <text x="18" y="61" fill="#38bdf8" font-family="sans-serif" font-size="29" font-weight="700">4,316 tok/s</text>
-    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">32K 达 3,929 tok/s (较 R28 +37%)</text>
+    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">32K 达 3,929 · chunk=2048 为 3,597</text>
   </g>
   <g transform="translate(328, 102)">
     <rect width="260" height="90" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">单卡 ~1M 冷启预填充 (953K)</text>
+    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">单卡 ~1M 预填充 (953K)</text>
     <text x="18" y="61" fill="#34d399" font-family="sans-serif" font-size="29" font-weight="700">2,240 tok/s</text>
-    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">单卡 64 GB 零 OOM · 64K/256K 召回 100%</text>
+    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">较 R34 提速 +29.5% · 64K/256K 召回 100%</text>
   </g>
   <g transform="translate(608, 102)">
     <rect width="260" height="90" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">投机解码 (DFlash2 bs=4)</text>
-    <text x="18" y="61" fill="#a78bfa" font-family="sans-serif" font-size="29" font-weight="700">73.4 tok/s</text>
-    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">单并发 C=1 · 2 并发总吞吐 104.6 tok/s</text>
+    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">单流解码区间 (DFlash2 C=1)</text>
+    <text x="18" y="61" fill="#a78bfa" font-family="sans-serif" font-size="28" font-weight="700">41–83 tok/s</text>
+    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">随接受长度 1.48–3.45 波动 · C=8 达 213</text>
   </g>
   <g transform="translate(888, 102)">
     <rect width="264" height="90" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">生产级 Agent 特性</text>
-    <text x="18" y="61" fill="#fbbf24" font-family="sans-serif" font-size="27" font-weight="700">1M + JSON</text>
-    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">Triton Bitmask · #56330 思考修复 · 工具调用</text>
+    <text x="18" y="27" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="600">多并发总吞吐 (单卡 C=8)</text>
+    <text x="18" y="61" fill="#fbbf24" font-family="sans-serif" font-size="29" font-weight="700">212.9 tok/s</text>
+    <text x="18" y="79" fill="#cbd5e1" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11">C=2 106.6 · C=4 178.8 · Triton Bitmask</text>
   </g>
 
   <!-- Left Panel: 1M Context Fresh Prefill Scaling Curve -->
   <g transform="translate(48, 216)">
     <rect width="670" height="376" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="24" y="34" fill="#f1f5f9" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="16" font-weight="700">R35 单卡长上下文冷启预填充曲线：5.5K → 953K (~1M) Tokens</text>
-    <text x="24" y="54" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12">实测环境：单卡海光 K100AI 64 GB (TP=1, FP8 KV + 512 MiB QSA 缓存 + Fast TopK-512)</text>
+    <text x="24" y="34" fill="#f1f5f9" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="16" font-weight="700">R35 单卡长上下文预填充曲线：5.5K → 953K (1M 模式, chunk=2048)</text>
+    <text x="24" y="54" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12">实测环境：单卡海光 K100AI 64 GB · 同口径下 R35 在 821K (+19.1%) 与 ~1M (+29.5%) 显著快于 R34</text>
 
     <g stroke="#334155" stroke-width="1" stroke-dasharray="3,4">
       <line x1="68" y1="88" x2="640" y2="88"/>
@@ -127,43 +127,44 @@
       <text x="568.5" y="335">821K</text>
       <text x="634" y="335">953K</text>
     </g>
-    <text x="354" y="359" fill="#64748b" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11" text-anchor="middle">输入上下文长度 (tokens) · 953K 冷启预填充仅需 425.4 秒即可在单张 64 GB K100AI 完成</text>
+    <text x="354" y="359" fill="#64748b" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11" text-anchor="middle">输入上下文长度 (tokens) · 若不需要 1M KV，切换 PROFILE=fast-prefill (chunk=4096) 可恢复 4K–32K ~4.3K/3.9K 预填充</text>
   </g>
 
-  <!-- Right Panel: R28 -> R35 Optimization Ladder & Highlights -->
+  <!-- Right Panel: DFlash2 Decode Interval by Scenario (C=1) + Concurrency -->
   <g transform="translate(742, 216)">
     <rect width="410" height="376" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-    <text x="22" y="34" fill="#f1f5f9" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="16" font-weight="700">预填充优化演进 (32K Warm)</text>
-    <text x="22" y="54" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12">单卡 32K 预填充吞吐演进 (tok/s)</text>
+    <text x="22" y="34" fill="#f1f5f9" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="16" font-weight="700">DFlash2 解码速度区间 (随接受率变化)</text>
+    <text x="22" y="54" fill="#94a3b8" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12">单流 C=1 · bs=4 实测 (384 tokens · 括号为平均接受长度)</text>
 
-    <g font-family="sans-serif" font-size="11.5">
-      <text x="22" y="88" fill="#cbd5e1">R28 基线</text>
-      <rect x="108" y="75" width="171" height="18" rx="4" fill="url(#barSlate)"/>
-      <text x="286" y="88" fill="#94a3b8" font-weight="600">2,866 tok/s</text>
+    <!-- Horizontal Bars (max 100 tok/s -> width 225px) -->
+    <g font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11.5">
+      <text x="22" y="88" fill="#f8fafc" font-weight="700">数学推理</text>
+      <rect x="96" y="75" width="187" height="18" rx="4" fill="url(#barEmerald)"/>
+      <text x="290" y="88" fill="#6ee7b7" font-weight="700">83.2 tok/s (3.45)</text>
 
-      <text x="22" y="118" fill="#cbd5e1">R30 MoE</text>
-      <rect x="108" y="105" width="189" height="18" rx="4" fill="url(#barBlue)"/>
-      <text x="304" y="118" fill="#bae6fd" font-weight="600">3,182 tok/s</text>
+      <text x="22" y="118" fill="#cbd5e1">代码生成</text>
+      <rect x="96" y="105" width="172" height="18" rx="4" fill="url(#barBlue)"/>
+      <text x="275" y="118" fill="#bae6fd" font-weight="600">76.6 tok/s (3.00)</text>
 
-      <text x="22" y="148" fill="#cbd5e1">R31 QSA</text>
-      <rect x="108" y="135" width="195" height="18" rx="4" fill="url(#barBlue)"/>
-      <text x="310" y="148" fill="#bae6fd" font-weight="600">3,272 tok/s</text>
+      <text x="22" y="148" fill="#cbd5e1">技术问答</text>
+      <rect x="96" y="135" width="164" height="18" rx="4" fill="url(#barBlue)"/>
+      <text x="267" y="148" fill="#bae6fd" font-weight="600">73.1 tok/s (2.92)</text>
 
-      <text x="22" y="178" fill="#f8fafc" font-weight="700">R32–R35</text>
-      <rect x="108" y="165" width="234" height="18" rx="4" fill="url(#barEmerald)"/>
-      <text x="348" y="178" fill="#6ee7b7" font-weight="700">3,929</text>
+      <text x="22" y="178" fill="#cbd5e1">中文散文</text>
+      <rect x="96" y="165" width="92" height="18" rx="4" fill="url(#barSlate)"/>
+      <text x="195" y="178" fill="#94a3b8" font-weight="600">40.9 tok/s (1.48)</text>
     </g>
 
     <line x1="22" y1="205" x2="388" y2="205" stroke="#334155" stroke-width="1"/>
 
-    <text x="22" y="230" fill="#f1f5f9" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="14" font-weight="700">R24 → R35 + Bitmask 核心升级</text>
+    <text x="22" y="230" fill="#f1f5f9" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="14" font-weight="700">R35 单卡并发扩展 &amp; R34 对比</text>
     <g font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11.8" fill="#cbd5e1">
-      <text x="22" y="254"><tspan fill="#38bdf8" font-weight="700">• R24–R27：</tspan>Wave64 MoE 回退 + 原生 Conv1d/MQA</text>
-      <text x="22" y="276"><tspan fill="#38bdf8" font-weight="700">• R29–R31：</tspan>HC 融合、MoE 对齐与 64KiB LDS 保护</text>
-      <text x="22" y="298"><tspan fill="#34d399" font-weight="700">• R32–R33：</tspan>QSA 预排序块展开 + 共享内存 INT8 PLE</text>
-      <text x="22" y="320"><tspan fill="#a78bfa" font-weight="700">• R34 解析器：</tspan>Qwen4 #56330 思考修复 + 工具调用</text>
-      <text x="22" y="342"><tspan fill="#fbbf24" font-weight="700">• R35 + Bitmask：</tspan>512 MiB QSA/MQA 持久缓存、</text>
-      <text x="32" y="359">Fast TopK-512 (bs≥128) 与 Triton 结构化输出</text>
+      <text x="22" y="254"><tspan fill="#38bdf8" font-weight="700">• 并发总吞吐：</tspan>C=1 77.0 → C=2 106.6 → C=4 178.8</text>
+      <text x="32" y="272">→ C=8 212.9 tok/s（单请求 26.6 tok/s）</text>
+      <text x="22" y="296"><tspan fill="#34d399" font-weight="700">• R35 vs R34：</tspan>同为 chunk=2048 时短文持平，821K</text>
+      <text x="32" y="314">快 +19.1% (2,373 vs 1,992)，~1M 快 +29.5%</text>
+      <text x="22" y="338"><tspan fill="#fbbf24" font-weight="700">• 双挡位启动：</tspan>1M KV 用 chunk=2048；无需 1M KV</text>
+      <text x="32" y="356">切 PROFILE=fast-prefill (chunk=4096) 跑满 4.3K</text>
     </g>
   </g>
 
