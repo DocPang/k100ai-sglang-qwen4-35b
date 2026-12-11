@@ -81,9 +81,35 @@ R35 默认面向 **1M 上下文与低并发交互场景（`C <= 8`）**，保留
 
 ---
 
-## 快速开始
+## 复现与部署指南
 
-### 1. 编译 24 个原生 `gfx928` HIP 扩展
+### 1. 基础镜像准备
+
+本方案直接基于海光官方 DTK 26.10 + SGLang 0.5.22 基础镜像运行，无需重新构建 Docker 镜像；所有 Python 补丁与编译产物均在启动阶段通过只读卷挂载注入容器：
+
+```bash
+docker pull harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255
+```
+
+### 2. 模型权重准备（原始权重下载与离线量化）
+
+当前方案使用 SGLang 原生 `w8a8_int8`（仅量化 MoE 路由专家层，注意力、共享专家、线性注意力、视觉编码器及 PLE 保留 BF16）格式。由于社区现有 INT8 权重多采用 vLLM `compressed-tensors` 格式，需从官方 BF16 权重离线转换，并下载 DFlash2 草稿模型：
+
+```bash
+# 2.1 下载官方 BF16 主模型（~106 GB，ModelScope / Hugging Face 任选其一）
+modelscope download --model Qwen/Qwen4-35B-A3B --local_dir /data/models/Qwen4-35B-A3B
+
+# 2.2 下载 DFlash2 草稿模型（~754 MB）
+huggingface-cli download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir /data/models/Qwen4-35B-A3B-Dflash2
+
+# 2.3 离线生成 per-channel W8A8 INT8 权重（无需校准数据集）
+# 注：仅量化 MoE Experts 时需在 ignore 列表中保留 self_attn 与 shared_expert 为 BF16
+python3 scripts/quantize_qwen4_w8a8_int8.py
+```
+
+> 共享内存 INT8 PLE 表（`/dev/shm/qwen4_ple_int8_shared`，约 20 GB）由 `hcu_ple_shm_r32.py` 在首次启动时自动生成，多卡部署时跨进程共享同一份主机内存；亦可预先运行 `scripts/quantize_ple_int8.py` 生成。
+
+### 3. 编译 24 个原生 `gfx928` HIP 扩展
 
 ```bash
 git clone https://github.com/DocPang/k100ai-sglang-qwen4-35b.git
@@ -92,7 +118,7 @@ cd k100ai-sglang-qwen4-35b
 docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri   --group-add video -v /opt/hyhal:/opt/hyhal -v "$PWD:/work"   harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255   python3 /work/scripts/build_kernels.py
 ```
 
-### 2. 启动 R35 + Bitmask 服务
+### 4. 启动 R35 + Bitmask 服务
 
 ```bash
 # 挡位 A（默认）：1M 上下文模式（chunked-prefill-size=2048, mem-fraction-static=0.81, 单卡 ~1M KV）
@@ -107,7 +133,7 @@ for card in 4 5 6 7; do
 done
 ```
 
-### 3. 结构化输出与工具调用示例
+### 5. 结构化输出与工具调用示例
 
 ```python
 from openai import OpenAI
