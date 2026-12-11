@@ -76,13 +76,40 @@ R35 targets **1M context and low-concurrency interactive latency (`C <= 8`)**, r
 
 ---
 
-## Quick Start
+## Reproduction & Quick Start
+
+### 1. Base Container Image
+
+This stack runs directly on top of the official Hygon DTK 26.10 + SGLang 0.5.22 base image without requiring a custom Docker build; all patches and compiled kernels are bind-mounted at launch:
+
+```bash
+docker pull harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255
+```
+
+### 2. Model Weights Preparation
+
+The runtime expects SGLang's native `w8a8_int8` format (MoE routed experts quantized per-channel to INT8, with attention, shared experts, GDN linear attention, vision encoder, and PLE kept in BF16). Existing community INT8 checkpoints typically target vLLM's `compressed-tensors` format and are not directly drop-in compatible. Download the official BF16 base checkpoint and DFlash2 drafter, then run offline quantization (no calibration dataset required):
+
+```bash
+# 2.1 Download official BF16 base model (~106 GB, ModelScope or Hugging Face)
+modelscope download --model Qwen/Qwen4-35B-A3B --local_dir /data/models/Qwen4-35B-A3B
+
+# 2.2 Download DFlash2 draft model (~754 MB)
+huggingface-cli download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir /data/models/Qwen4-35B-A3B-Dflash2
+
+# 2.3 Offline per-channel W8A8 INT8 quantization
+python3 scripts/quantize_qwen4_w8a8_int8.py
+```
+
+> The shared-memory INT8 PLE table (`/dev/shm/qwen4_ple_int8_shared`, ~20 GB) is initialized automatically on first launch by `hcu_ple_shm_r32.py` (shared across multi-card instances) or can be pre-built via `scripts/quantize_ple_int8.py`.
+
+### 3. Build Kernels & Launch
 
 ```bash
 git clone https://github.com/DocPang/k100ai-sglang-qwen4-35b.git
 cd k100ai-sglang-qwen4-35b
 
-# 1. Build all 24 native gfx928 HIP extensions inside the DTK 26.10 + SGLang 0.5.22 container
+# Build all 24 native gfx928 HIP extensions inside the base container
 docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri   --group-add video -v /opt/hyhal:/opt/hyhal -v "$PWD:/work"   harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255   python3 /work/scripts/build_kernels.py
 
 # 2A. Launch 1M KV Profile (default: chunk=2048, mem_frac=0.81)
