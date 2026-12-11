@@ -97,8 +97,13 @@ modelscope download --model Qwen/Qwen4-35B-A3B --local_dir /data/models/Qwen4-35
 # 2.2 Download DFlash2 draft model (~754 MB)
 huggingface-cli download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir /data/models/Qwen4-35B-A3B-Dflash2
 
-# 2.3 Offline per-channel W8A8 INT8 quantization
-python3 scripts/quantize_qwen4_w8a8_int8.py
+# 2.3 Offline EXPERTS-INT8 quantization inside the base container (default: MoE routed experts only)
+docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
+  --group-add video -v /opt/hyhal:/opt/hyhal -v /data/models:/data/models -v "$PWD:/work" \
+  harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255 \
+  python3 /work/scripts/quantize_qwen4_w8a8_int8.py \
+    --src /data/models/Qwen4-35B-A3B \
+    --dst /data/models/Qwen4-35B-A3B-EXPERTS-INT8
 ```
 
 > The shared-memory INT8 PLE table (`/dev/shm/qwen4_ple_int8_shared`, ~20 GB) is initialized automatically on first launch by `hcu_ple_shm_r32.py` (shared across multi-card instances) or can be pre-built via `scripts/quantize_ple_int8.py`.
