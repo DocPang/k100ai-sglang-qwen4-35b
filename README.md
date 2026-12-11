@@ -102,9 +102,13 @@ modelscope download --model Qwen/Qwen4-35B-A3B --local_dir /data/models/Qwen4-35
 # 2.2 下载 DFlash2 草稿模型（~754 MB）
 huggingface-cli download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir /data/models/Qwen4-35B-A3B-Dflash2
 
-# 2.3 离线生成 per-channel W8A8 INT8 权重（无需校准数据集）
-# 注：仅量化 MoE Experts 时需在 ignore 列表中保留 self_attn 与 shared_expert 为 BF16
-python3 scripts/quantize_qwen4_w8a8_int8.py
+# 2.3 在容器内离线生成 EXPERTS-INT8 权重（默认仅量化 MoE 路由专家层，无需校准数据集）
+docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
+  --group-add video -v /opt/hyhal:/opt/hyhal -v /data/models:/data/models -v "$PWD:/work" \
+  harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255 \
+  python3 /work/scripts/quantize_qwen4_w8a8_int8.py \
+    --src /data/models/Qwen4-35B-A3B \
+    --dst /data/models/Qwen4-35B-A3B-EXPERTS-INT8
 ```
 
 > 共享内存 INT8 PLE 表（`/dev/shm/qwen4_ple_int8_shared`，约 20 GB）由 `hcu_ple_shm_r32.py` 在首次启动时自动生成，多卡部署时跨进程共享同一份主机内存；亦可预先运行 `scripts/quantize_ple_int8.py` 生成。
