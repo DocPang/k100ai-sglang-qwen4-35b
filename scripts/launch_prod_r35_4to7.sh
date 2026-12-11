@@ -1,12 +1,34 @@
 #!/bin/bash
 # Production R35 + Bitmask launcher for Qwen4-35B-A3B-EXPERTS-INT8 + DFlash2 on Hygon K100AI (gfx928)
+#
+# Supports two profiles via PROFILE env var:
+#   PROFILE=1m (default)       : --chunked-prefill-size 2048 --mem-fraction-static 0.81 (~1M single-card KV)
+#   PROFILE=fast-prefill       : --chunked-prefill-size 4096 --mem-fraction-static 0.74 (~576K KV, peak 4K-32K prefill ~4.3K/3.9K tok/s)
+#
 # Usage:
-#   REPO_DIR=/path/to/k100ai-sglang-qwen4-35b ./scripts/launch_prod_r35_4to7.sh <card_id> [port]
+#   ./scripts/launch_prod_r35_4to7.sh <card_id> [port]
+#   PROFILE=fast-prefill ./scripts/launch_prod_r35_4to7.sh <card_id> [port]
 set -euo pipefail
 
 CARD="${1:?Usage: $0 <card_id> [port]}"
 PORT="${2:-$((18420 + CARD))}"
+PROFILE="${PROFILE:-1m}"
 NAME="${CONTAINER_NAME:-qwen4-35b-r35-hcu${CARD}}"
+
+case "${PROFILE}" in
+  1m)
+    MEM_FRAC="${MEM_FRAC:-0.81}"
+    CHUNK_SIZE="${CHUNK_SIZE:-2048}"
+    ;;
+  fast-prefill)
+    MEM_FRAC="${MEM_FRAC:-0.74}"
+    CHUNK_SIZE="${CHUNK_SIZE:-4096}"
+    ;;
+  *)
+    echo "Unsupported PROFILE=${PROFILE}. Use '1m' or 'fast-prefill'." >&2
+    exit 1
+    ;;
+esac
 
 REPO_DIR="${REPO_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 MODEL_ROOT="${MODEL_ROOT:-/data/models}"
@@ -16,7 +38,7 @@ KV_L3_DIR="${KV_L3_DIR:-/dev/shm/qwen4_kv_l3}"
 
 mkdir -p "${PLE_SHM_DIR}" "${KV_L3_DIR}" "${REPO_DIR}/cache"
 
-echo "[ROLLOUT-R35] Starting ${NAME} (card=${CARD}, port=${PORT})..."
+echo "[ROLLOUT-R35] Starting ${NAME} (card=${CARD}, port=${PORT}, profile=${PROFILE}, chunk=${CHUNK_SIZE}, mem_frac=${MEM_FRAC})..."
 docker rm -f "${NAME}" 2>/dev/null || true
 
 docker run -d --name "${NAME}" \
@@ -99,8 +121,8 @@ docker run -d --name "${NAME}" \
     --enable-hierarchical-cache --hicache-ratio 1.0 --hicache-write-policy write_through_selective --hicache-storage-backend file \
     --reasoning-parser qwen4 --tool-call-parser qwen3_coder \
     --enable-metrics --watchdog-timeout 600 \
-    --mem-fraction-static 0.81 --context-length 1048576 --chunked-prefill-size 2048 \
+    --mem-fraction-static "${MEM_FRAC}" --context-length 1048576 --chunked-prefill-size "${CHUNK_SIZE}" \
     --max-running-requests 16 \
     --cuda-graph-bs-decode 1 2 4 8 --cuda-graph-backend-prefill disabled
 
-echo "[ROLLOUT-R35] Container ${NAME} launched on 127.0.0.1:${PORT}"
+echo "[ROLLOUT-R35] Container ${NAME} launched on 127.0.0.1:${PORT} (profile=${PROFILE})"
