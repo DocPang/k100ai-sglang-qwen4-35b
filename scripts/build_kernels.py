@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build all 14 native Hygon K100AI (gfx928) HIP extensions for SGLang R20 Qwen4-35B-A3B.
+"""Build all 24 native Hygon K100AI (gfx928) HIP extensions for SGLang R35 Qwen4-35B-A3B.
 
 Run inside the DTK 26.10 + SGLang 0.5.22 container with this repo mounted at /work:
     python3 /work/scripts/build_kernels.py
@@ -42,6 +42,9 @@ TARGETS = [
     # R23 Kernels (Barrier-Free GDN Fused Pre/Post & Optional Native HIP ReplaySSM)
     ("r23_gdnmono_gfx928", "r23_gdnmono_gfx928.hip", "ext_build_gdn_mono_r23"),
     ("r23_replayssm_gfx928", "r23_replayssm_gfx928.hip", "ext_build_replayssm_r23"),
+    # R24–R25 Kernels (Wave64-Bucket MoE v3 Fallback & Native CausalConv1d + QSA MQA Prefill)
+    ("gfx928_int8_moe_v3_fb_r24", "gfx928_int8_moe_v3_fb_r24.hip", "ext_build_moe_v3_fb_r24"),
+    ("gfx928_prefill_r25", "gfx928_prefill_r25.hip", "ext_build_prefill_r25"),
 ]
 
 
