@@ -481,8 +481,9 @@ def qsa_mqa_decode(
         and q.shape[-1] == 128
         and q.shape[1] <= 32
     ):
-        if "/work" not in _sys.path:
-            _sys.path.insert(0, "/work")
+        for _p in ("/work/patches/sglang", "/work"):
+            if _p not in _sys.path:
+                _sys.path.insert(0, _p)
         import gfx928_int8_kv_reg as _reg
         _ext = _reg.get_ext()
         if _ext is not None:
