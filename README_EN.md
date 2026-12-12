@@ -106,7 +106,7 @@ docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
     --dst /data/models/Qwen4-35B-A3B-EXPERTS-INT8
 ```
 
-> The shared-memory INT8 PLE table (`/dev/shm/qwen4_ple_int8_shared`, ~20 GB) is initialized automatically on first launch by `hcu_ple_shm_r32.py` (shared across multi-card instances) or can be pre-built via `scripts/quantize_ple_int8.py`.
+> To enable the shared 19.1 GB INT8 PLE table in `/dev/shm` (recommended for multi-card deployments to avoid 38.2 GB BF16 host RAM per card), run `python3 /work/scripts/quantize_ple_int8.py --model-dir /data/models/Qwen4-35B-A3B-EXPERTS-INT8 --out-dir /dev/shm/qwen4_ple_int8_shared` once inside the container before launch. If skipped, `hcu_ple_shm_r32.py` automatically falls back to the 38.2 GB BF16 host PLE table.
 
 ### 3. Build Kernels & Launch
 
