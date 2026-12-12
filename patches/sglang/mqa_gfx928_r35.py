@@ -641,8 +641,9 @@ def qsa_mqa_prefill(
     ):
         M, N = q.shape[0], k.shape[0]
         if N <= 256 or M <= 64:
-            if "/work" not in _sys.path:
-                _sys.path.insert(0, "/work")
+            for _p in ("/work/patches/sglang", "/work"):
+                if _p not in _sys.path:
+                    _sys.path.insert(0, _p)
             import gfx928_prefill_r25_reg as _p25_reg
             _p25_ext = _p25_reg.get_ext()
             if _p25_ext is not None:
@@ -684,8 +685,9 @@ def qsa_mqa_decode(
         and q.shape[-1] == 128
         and q.shape[1] <= 32
     ):
-        if "/work" not in _sys.path:
-            _sys.path.insert(0, "/work")
+        for _p in ("/work/patches/sglang", "/work"):
+            if _p not in _sys.path:
+                _sys.path.insert(0, _p)
         import gfx928_int8_kv_reg as _reg
         _ext = _reg.get_ext()
         if _ext is not None:
