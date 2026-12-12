@@ -126,14 +126,14 @@ docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri   --group
 
 ```bash
 # 挡位 A（默认）：1M 上下文模式（chunked-prefill-size=2048, mem-fraction-static=0.81, 单卡 ~1M KV）
-./scripts/launch_prod_r35_4to7.sh 4
+bash scripts/launch_prod_r35_4to7.sh 4
 
 # 挡位 B：高预填充模式（chunked-prefill-size=4096, mem-fraction-static=0.74, 单卡 ~576K KV, 4K–32K ~4.3K/3.9K tok/s）
-PROFILE=fast-prefill ./scripts/launch_prod_r35_4to7.sh 4
+PROFILE=fast-prefill bash scripts/launch_prod_r35_4to7.sh 4
 
 # 多卡横向扩展（HCU 4–7 分别监听 18424–18427）
 for card in 4 5 6 7; do
-  ./scripts/launch_prod_r35_4to7.sh "$card"
+  bash scripts/launch_prod_r35_4to7.sh "$card"
 done
 ```
 
