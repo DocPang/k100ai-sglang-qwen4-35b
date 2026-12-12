@@ -99,8 +99,9 @@ def causal_conv1d_fn(
         and (bias is None or bias.dtype == torch.bfloat16)
         and (conv_states is None or conv_states.dtype == torch.bfloat16)
     ):
-        if "/work" not in _sys.path:
-            _sys.path.insert(0, "/work")
+        for _p in ("/work/patches/sglang", "/work"):
+            if _p not in _sys.path:
+                _sys.path.insert(0, _p)
         import gfx928_prefill_r25_reg as _p25_reg
         _p25_ext = _p25_reg.get_ext()
         if _p25_ext is not None:
