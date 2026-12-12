@@ -118,10 +118,10 @@ cd k100ai-sglang-qwen4-35b
 docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri   --group-add video -v /opt/hyhal:/opt/hyhal -v "$PWD:/work"   harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255   python3 /work/scripts/build_kernels.py
 
 # 2A. Launch 1M KV Profile (default: chunk=2048, mem_frac=0.81)
-./scripts/launch_prod_r35_4to7.sh 4
+bash scripts/launch_prod_r35_4to7.sh 4
 
 # 2B. Launch Fast-Prefill Profile (~576K KV, chunk=4096, mem_frac=0.74, peak 4K-32K prefill ~4.3K/3.9K tok/s)
-PROFILE=fast-prefill ./scripts/launch_prod_r35_4to7.sh 4
+PROFILE=fast-prefill bash scripts/launch_prod_r35_4to7.sh 4
 ```
 
 ---
