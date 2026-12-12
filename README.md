@@ -111,7 +111,7 @@ docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
     --dst /data/models/Qwen4-35B-A3B-EXPERTS-INT8
 ```
 
-> 共享内存 INT8 PLE 表（`/dev/shm/qwen4_ple_int8_shared`，约 20 GB）由 `hcu_ple_shm_r32.py` 在首次启动时自动生成，多卡部署时跨进程共享同一份主机内存；亦可预先运行 `scripts/quantize_ple_int8.py` 生成。
+> 如需启用跨进程共享的 19.1 GB INT8 PLE 表（多卡部署推荐，可避免每卡各占 38.2 GB BF16 主机内存），请在启动前于容器内运行一次 `python3 /work/scripts/quantize_ple_int8.py --model-dir /data/models/Qwen4-35B-A3B-EXPERTS-INT8 --out-dir /dev/shm/qwen4_ple_int8_shared`；若跳过该步，`hcu_ple_shm_r32.py` 将自动回退为 38.2 GB BF16 宿主内存表。
 
 ### 3. 编译 24 个原生 `gfx928` HIP 扩展
 
