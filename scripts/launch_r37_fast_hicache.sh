@@ -32,6 +32,7 @@ docker run -d --name "${NAME}" --restart unless-stopped \
   -e SGLANG_ENABLE_QWEN4_PLE_FUSION=1 \
   -e SGLANG_PLE_PIN_MEMORY=off \
   -e SGLANG_SKIP_SGL_KERNEL_VERSION_CHECK=1 \
+  -e SGLANG_GDN_CHUNK_H_BV=64 -e SGLANG_GDN_CHUNK_H_NUM_WARPS=4 -e SGLANG_GDN_CHUNK_H_NUM_STAGES=2 \
   -e QWEN4_PLE_INT8_SHM_DIR="${PLE_SHM_DIR}" \
   -e QWEN4_GFX928_INT8_LINEAR=1 -e QWEN4_GFX928_BF16_GEMV=1 \
   -e QWEN4_GFX928_NATIVE_MOE=1 -e QWEN4_GFX928_NATIVE_MTP_MOE=1 \
@@ -64,19 +65,19 @@ docker run -d --name "${NAME}" --restart unless-stopped \
   -v "${PATCH_DIR}/reasoning_parser_r34.py:/usr/local/lib/python3.12/site-packages/sglang/srt/parser/reasoning_parser.py" \
   -v "${PATCH_DIR}/serving_chat_r34.py:/usr/local/lib/python3.12/site-packages/sglang/srt/entrypoints/openai/serving_chat.py" \
   -v "${PATCH_DIR}/sparse_attn_r31.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qsa/sparse_attn.py" \
-  -v "${PATCH_DIR}/qsa_indexer_r35.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qsa/indexer.py" \
-  -v "${PATCH_DIR}/qsa_prefill_r32.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qsa/prefill.py" \
+  -v "${PATCH_DIR}/qsa_indexer_r35.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qsa/qsa_indexer.py" \
+  -v "${PATCH_DIR}/qsa_prefill_r32.py:/usr/local/lib/python3.12/site-packages/hcu_sglang/models/qwen/qsa_prefill.py" \
   -v "${PATCH_DIR}/r36_qwen_sparse_attn_backend.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qwen_sparse_attn_backend.py" \
   -v "${PATCH_DIR}/r36_qsa_kv_pool.py:/usr/local/lib/python3.12/site-packages/sglang/srt/mem_cache/qsa_kv_pool.py" \
   -v "${PATCH_DIR}/r36_qsa_metadata.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qsa/metadata.py" \
   -v "${PATCH_DIR}/r36_qsa_graph_metadata.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qsa/graph_metadata.py" \
-  -v "${PATCH_DIR}/alignment_r30.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/moe/moe_runner/triton_utils/alignment.py" \
+  -v "${PATCH_DIR}/alignment_r30.py:/usr/local/lib/python3.12/site-packages/hcu_sglang/layers/moe/alignment.py" \
   -v "${PATCH_DIR}/sgl_kernel_moe_r30.py:/usr/local/lib/python3.12/site-packages/sgl_kernel/moe.py" \
   -v "${PATCH_DIR}/causal_conv1d_r25.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/mamba/causal_conv1d.py" \
-  -v "${PATCH_DIR}/chunk_o_r26.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/linear/kernels/chunk_o.py" \
-  -v "${PATCH_DIR}/wy_fast_r27.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/linear/kernels/wy_fast.py" \
+  -v "${PATCH_DIR}/chunk_o_r26.py:/usr/local/lib/python3.12/site-packages/sglang/kernels/ops/attention/fla/chunk_o.py" \
+  -v "${PATCH_DIR}/wy_fast_r27.py:/usr/local/lib/python3.12/site-packages/sglang/kernels/ops/attention/fla/wy_fast.py" \
   -v "${PATCH_DIR}/mqa_gfx928_r35.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qsa/mqa.py" \
-  -v "${PATCH_DIR}/fast_topk_r35.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qsa/fast_topk.py" \
+  -v "${PATCH_DIR}/fast_topk_r35.py:/usr/local/lib/python3.12/site-packages/sglang/kernels/ops/attention/fast_topk.py" \
   -v "${PATCH_DIR}/hcu_ple_shm_r32.py:/usr/local/lib/python3.12/site-packages/hcu_sglang/models/qwen/ple.py" \
   -v "${PATCH_DIR}/r23_dflash2_hcu_qwen4_exp.py:/usr/local/lib/python3.12/site-packages/hcu_sglang/models/qwen/qwen4_exp.py" \
   -v "${PATCH_DIR}/r23_dflash2_utils.py:/usr/local/lib/python3.12/site-packages/sglang/srt/speculative/dflash_utils.py" \
