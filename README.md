@@ -1,10 +1,10 @@
-# 海光 K100AI (`gfx928`) 部署 Qwen4-35B-A3B — SGLang R35 + Bitmask
+# 海光 K100AI (`gfx928`) 部署 Qwen4-35B-A3B — SGLang R37 + HiCache
 
 <p align="center">
   <b>简体中文</b> | <a href="./README_EN.md">English</a>
 </p>
 
-> **面向海光 K100AI（64 GB HBM，`gfx928`）的 `Qwen4-35B-A3B-EXPERTS-INT8` + `DFlash2` 生产级推理方案：基于 DTK 26.10 与 SGLang 0.5.22，支持单卡 1M 上下文推理与原生受限解码。**
+> **面向海光 K100AI（64 GB HBM，`gfx928`）的 `Qwen4-35B-A3B-EXPERTS-INT8` + `DFlash2` 生产级推理方案：基于 DTK 26.10 与 SGLang 0.5.22。R37 新增 3 个无损 `gfx928` HIP 算子、DFlash2 `bs=6` + `BF16` Draft KV 与三级 HiCache KV 卸载，单流均值达 `95.9 tok/s`（较 R35 提升 `+22.8%`），70K 上下文热命中提速 `17.7×`，并完整保留多模态视觉（VL）与单卡 1M 上下文能力。**
 
 ![海光 K100AI Qwen4-35B-A3B R35 + Bitmask 性能总览](./assets/r35_performance.svg)
 
@@ -12,6 +12,7 @@
 
 ## 核心特性
 
+- **R37 无损算子与三级 HiCache 极速模式（新增）**：新增 `gfx928_gdn_verify_r37`、`gfx928_hc_sw16_r37` 与 `gfx928_int8_linear_r37` 三个无损 HIP 核函数，配合 DFlash2 `block_size=6`、`BF16` Draft KV（平均接受长度由 `3.126` 提升至 `3.825`，`+22.4%`）及三级 HiCache（GPU L1 `474K` + Host L2 `948K` + `/dev/shm` L3 `20 GiB`），单流 6 任务均值达 **`95.9 tok/s`**（最高 `139.0 tok/s`），并发 `C=4/8` 达 **`217.0 / 221.3 tok/s`**，70K 缓存热命中 TTFT 由 `25.30 s` 降至 **`1.43 s`（`17.7×` 加速）**；同步保留原生 `--mm-attention-backend sdpa` 多模态视觉理解能力。
 - **单卡 1M 上下文推理**：通过 `FP8 E4M3` KV 缓存、`512 MiB` QSA/MQA 持久缓存与共享内存 INT8 PLE，单卡 64 GB 显存可分配约 **1M KV**；在 `952,910` tokens 输入下维持 **`2,240.0 tok/s`** 预填充吞吐（较 R34 提升 **+29.5%**），64K 与 256K 大海捞针（NIH）召回率均达 **100%**。
 - **双挡位显存与预填充配置**：提供 `PROFILE=1m`（默认，单卡 ~1M KV）与 `PROFILE=fast-prefill`（单卡 ~576K KV，4K/32K 预填充达 `4,316` / `3,929 tok/s`）两种启动模式，按上下文容量与短文预填充需求切换。
 - **DFlash2 投机解码与并发扩展**：单流典型解码速率约 **`75 tok/s`**（常规问答、代码与推理区间 **`65–85 tok/s`**）；单卡并发 `C=8` 聚合吞吐达 **`212.9 tok/s`**。高并发批量场景关闭投机或启用自适应 MTP 后，单卡 `C=24` 上限达 **`398.7 tok/s`**。
@@ -23,7 +24,22 @@
 
 ## 性能基准（单卡海光 K100AI 64 GB，`TP=1`）
 
-### 1. 单流解码速率分布（DFlash2 `block_size=4`）
+### 0. R37 + 三级 HiCache 极速挡位实测（`bs=6`，`draft-kv=bf16`，`mem=0.76`）
+
+通过 `scripts/launch_r37_fast_hicache.sh` 启动，在保持无损精度与多模态视觉（VL）可用的前提下，实测单卡 K100AI 性能如下（`temperature=0.0`，生成 `384 tokens`）：
+
+| 评测维度 | R35 基线 (`bs=4, fp8`) | R37 + HiCache (`bs=6, bf16`) | 相对变化 / 验证结论 |
+|---|---:|---:|---|
+| **单流 6 任务均值 (`C=1 AVG`)** | 78.1 tok/s | **95.9 tok/s** | **+22.8%**（JSON `139.0` / Math `133.3` / RB-Tree `94.0` / Code `88.4` / Arch `78.3` / CN `42.1`） |
+| **并发聚合吞吐 (`C=4` / `C=8`)** | 178.8 / 212.9 tok/s | **217.0 / 221.3 tok/s** | `C=4` 提升 **+21.4%**，`C=8` 达 **221.3 tok/s** |
+| **21K 预填充吞吐** | — | **3,131 tok/s (`6.72 s`)** | `chunked-prefill-size=2048` |
+| **70K HiCache 冷/热命中** | — | **冷 `25.30 s` → 热 `1.43 s`** | **`17.7×` 加速**（`cache_hit_rate=99.07%`，L3 `/dev/shm` 落盘 `229 MiB / 523 files`） |
+| **64K / 128K / 256K NIAH 召回** | 64K & 256K 100% | **64K / 128K / 256K 全 100%** | 吞吐 `2,814 / 2,564 / 1,619 tok/s`，`post-graph` 剩余显存 `8.48 GB` |
+| **算子边界单测与多模态视觉 (VL)** | — | **109/109 PASS & VL HTTP 200** | 3 个 R37 算子零 NaN/Inf；128×128 红蓝双色 PNG 端到端识别准确 |
+
+> 完整设计、A/B 消融数据与长上下文显存预算详见 [`docs/2026-12-16-r37-gfx928-kernels-and-hicache.md`](./docs/2026-12-16-r37-gfx928-kernels-and-hicache.md)。
+
+### 1. 单流解码速率分布（R35 基线，DFlash2 `block_size=4`）
 
 ![Qwen4-35B-A3B R35 解码速率分布与并发吞吐](./assets/r35_decode_distribution.svg)
 
@@ -113,7 +129,7 @@ docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
 
 > 如需启用跨进程共享的 19.1 GB INT8 PLE 表（多卡部署推荐，可避免每卡各占 38.2 GB BF16 主机内存），请在启动前于容器内运行一次 `python3 /work/scripts/quantize_ple_int8.py --model-dir /data/models/Qwen4-35B-A3B-EXPERTS-INT8 --out-dir /dev/shm/qwen4_ple_int8_shared`；若跳过该步，`hcu_ple_shm_r32.py` 将自动回退为 38.2 GB BF16 宿主内存表。
 
-### 3. 编译 24 个原生 `gfx928` HIP 扩展
+### 3. 编译 27 个原生 `gfx928` HIP 扩展
 
 ```bash
 git clone https://github.com/DocPang/k100ai-sglang-qwen4-35b.git
@@ -122,7 +138,7 @@ cd k100ai-sglang-qwen4-35b
 docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri   --group-add video -v /opt/hyhal:/opt/hyhal -v "$PWD:/work"   harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255   python3 /work/scripts/build_kernels.py
 ```
 
-### 4. 启动 R35 + Bitmask 服务
+### 4. 启动服务（R37 极速 HiCache 挡位 / R35 1M 挡位）
 
 ```bash
 # 挡位 A（默认）：1M 上下文模式（chunked-prefill-size=2048, mem-fraction-static=0.81, 单卡 ~1M KV）

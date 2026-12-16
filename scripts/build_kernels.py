@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build all 24 native Hygon K100AI (gfx928) HIP extensions for SGLang R35 Qwen4-35B-A3B.
+"""Build all 27 native Hygon K100AI (gfx928) HIP extensions for SGLang R37 Qwen4-35B-A3B.
 
 Run inside the DTK 26.10 + SGLang 0.5.22 container with this repo mounted at /work:
     python3 /work/scripts/build_kernels.py          # default: up to 8 parallel workers
@@ -51,6 +51,10 @@ TARGETS = [
     # R24-R25 Kernels (Wave64-Bucket MoE v3 Fallback & Native CausalConv1d + QSA MQA Prefill)
     ("gfx928_int8_moe_v3_fb_r24", "gfx928_int8_moe_v3_fb_r24.hip", "ext_build_moe_v3_fb_r24"),
     ("gfx928_prefill_r25", "gfx928_prefill_r25.hip", "ext_build_prefill_r25"),
+    # R37 Kernels (Lossless Multi-Step GDN Verify, Split-K INT8 Linear, SW16 HyperConnection)
+    ("gfx928_gdn_verify_r37", "gfx928_gdn_verify_r37.hip", "ext_build_gdn_verify_r37"),
+    ("gfx928_hc_sw16_r37", "gfx928_hc_sw16_r37.hip", "ext_build_hc_sw16_r37"),
+    ("gfx928_int8_linear_r37", "gfx928_int8_linear_r37.hip", "ext_build_int8_linear_r37"),
 ]
 
 
@@ -78,7 +82,7 @@ def _build_one(target: tuple[str, str, str], force: bool = False) -> tuple[str, 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build all 24 gfx928 HIP extensions.")
+    parser = argparse.ArgumentParser(description="Build all 27 gfx928 HIP extensions.")
     parser.add_argument(
         "-j",
         "--jobs",

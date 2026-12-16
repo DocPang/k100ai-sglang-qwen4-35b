@@ -1,4 +1,4 @@
-# Qwen4-35B-A3B on Hygon K100AI (`gfx928`) — SGLang R35 + Bitmask
+# Qwen4-35B-A3B on Hygon K100AI (`gfx928`) — SGLang R37 + HiCache
 
 <p align="center">
   <a href="./README.md">简体中文</a> | <b>English</b>
@@ -12,6 +12,7 @@
 
 ## Key Features
 
+- **R37 Lossless `gfx928` Kernels & 3-Tier HiCache Fast Profile (New)**: Introduces three lossless HIP kernels (`gfx928_gdn_verify_r37`, `gfx928_hc_sw16_r37`, `gfx928_int8_linear_r37`), DFlash2 `block_size=6` with `BF16` Draft KV (`spec_accept_length` `3.126 -> 3.825`, `+22.4%`), and 3-tier HiCache KV offload (GPU L1 `474K` + Host L2 `948K` + `/dev/shm` L3 `20 GiB`), achieving **`95.9 tok/s`** 6-task `C=1` average (**`+22.8%`** vs. R35), **`217.0 / 221.3 tok/s`** at `C=4 / C=8`, **`17.7×`** 70K warm-cache TTFT speedup (`25.30 s -> 1.43 s`), and verified multimodal Vision (VL) support (`--mm-attention-backend sdpa`).
 - **Single-Card 1M Context Inference**: Combines `FP8 E4M3` KV cache, `512 MiB` persistent QSA/MQA scratch, and shared-memory INT8 PLE to allocate **~1M KV tokens** on a single 64 GB card. Sustains **`2,240.0 tok/s`** prefill at `952,910` tokens (**+29.5%** vs R34) with **100% Needle-in-a-Haystack (NIH)** recall at 64K and 256K.
 - **Dual-Profile Launch**: Supports `PROFILE=1m` (default, ~1M KV) and `PROFILE=fast-prefill` (~576K KV, **4K `4,316 tok/s` / 32K `3,929 tok/s`** prefill) to trade between context capacity and short-context prefill throughput.
 - **DFlash2 Speculative Decoding & Concurrency Scaling**: Typical single-stream decode speed averages **`~75 tok/s`** (**`65–85 tok/s`** across QA, coding, and math). Single-card interactive concurrency reaches **`212.9 tok/s`** at `C=8`; high-concurrency pure-decode / Adaptive-MTP mode scales up to **`398.7 tok/s`** at `C=24`.
@@ -22,7 +23,22 @@
 
 ## Benchmarks (Single Card Hygon K100AI 64 GB, `TP=1`)
 
-### 1. Single-Stream Decode Speed Distribution (DFlash2 `block_size=4`)
+### 0. R37 + 3-Tier HiCache Fast Profile (`bs=6`, `draft-kv=bf16`, `mem=0.76`)
+
+Evaluated on a single Hygon K100AI (64 GB HBM) using `scripts/launch_r37_fast_hicache.sh` (`temperature=0.0`, `384 tokens`):
+
+| Benchmark Dimension | R35 Baseline (`bs=4, fp8`) | R37 + HiCache (`bs=6, bf16`) | Delta / Verification |
+|---|---:|---:|---|
+| **6-Task `C=1` Mean Decode** | 78.1 tok/s | **95.9 tok/s** | **+22.8%** (JSON `139.0` / Math `133.3` / RB-Tree `94.0` / Code `88.4` / Arch `78.3` / CN `42.1`) |
+| **Aggregate Throughput (`C=4` / `C=8`)** | 178.8 / 212.9 tok/s | **217.0 / 221.3 tok/s** | `C=4` **+21.4%**, `C=8` **221.3 tok/s** |
+| **21K Prefill Throughput** | — | **3,131 tok/s (`6.72 s`)** | `chunked-prefill-size=2048` |
+| **70K HiCache Cold -> Warm** | — | **`25.30 s -> 1.43 s`** | **`17.7×` speedup** (`cache_hit_rate=99.07%`, L3 `/dev/shm` `229 MiB / 523 files`) |
+| **64K / 128K / 256K NIAH Recall** | 64K & 256K 100% | **64K / 128K / 256K 100%** | `2,814 / 2,564 / 1,619 tok/s`, `8.48 GB` post-graph VRAM headroom |
+| **Kernel Unit Tests & Vision (VL)** | — | **109/109 PASS & VL HTTP 200** | Zero NaN/Inf across all edge shapes; end-to-end 128×128 PNG color recognition passed |
+
+> Full engineering report: [`docs/2026-12-16-r37-gfx928-kernels-and-hicache.md`](./docs/2026-12-16-r37-gfx928-kernels-and-hicache.md).
+
+### 1. Single-Stream Decode Speed Distribution (R35 Baseline, DFlash2 `block_size=4`)
 
 ![Qwen4-35B-A3B R35 Decode Speed Distribution & Concurrency Ceilings](./assets/r35_decode_distribution.svg)
 
@@ -114,7 +130,7 @@ docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
 git clone https://github.com/DocPang/k100ai-sglang-qwen4-35b.git
 cd k100ai-sglang-qwen4-35b
 
-# Build all 24 native gfx928 HIP extensions inside the base container
+# Build all 27 native gfx928 HIP extensions inside the base container
 docker run --rm --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri   --group-add video -v /opt/hyhal:/opt/hyhal -v "$PWD:/work"   harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255   python3 /work/scripts/build_kernels.py
 
 # 2A. Launch 1M KV Profile (default: chunk=2048, mem_frac=0.81)
