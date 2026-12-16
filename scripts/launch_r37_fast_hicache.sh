@@ -95,7 +95,7 @@ docker run -d --name "${NAME}" --restart unless-stopped \
     --served-model-name qwen4-35b-a3b \
     --tp-size 1 --host 127.0.0.1 --port "${PORT}" \
     --trust-remote-code --ple-offload-embedding \
-    --attention-backend triton --mm-attention-backend sdpa --moe-runner-backend triton \
+    --attention-backend triton --mm-attention-backend triton_attn --moe-runner-backend triton \
     --kv-cache-dtype fp8_e4m3 \
     --mamba-ssm-dtype bfloat16 --max-mamba-cache-size 24 --mamba-radix-cache-strategy extra_buffer_lazy \
     --speculative-algorithm DFLASH \
