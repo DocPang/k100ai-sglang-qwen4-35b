@@ -63,7 +63,8 @@ docker run -d --name "${NAME}" --restart unless-stopped \
   -v "${PATCH_DIR}/mamba_state_scatter_triton_r21.py:/usr/local/lib/python3.12/site-packages/sglang/kernels/ops/mamba/mamba_state_scatter_triton.py" \
   -v "${PATCH_DIR}/template_manager_r17.py:/usr/local/lib/python3.12/site-packages/sglang/srt/parser/template_manager.py" \
   -v "${PATCH_DIR}/reasoning_parser_r34.py:/usr/local/lib/python3.12/site-packages/sglang/srt/parser/reasoning_parser.py" \
-  -v "${PATCH_DIR}/serving_chat_r34.py:/usr/local/lib/python3.12/site-packages/sglang/srt/entrypoints/openai/serving_chat.py" \
+  -v "${PATCH_DIR}/serving_chat_r37.py:/usr/local/lib/python3.12/site-packages/sglang/srt/entrypoints/openai/serving_chat.py" \
+  -v "${PATCH_DIR}/protocol_r37.py:/usr/local/lib/python3.12/site-packages/sglang/srt/entrypoints/openai/protocol.py" \
   -v "${PATCH_DIR}/sparse_attn_r31.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qsa/sparse_attn.py" \
   -v "${PATCH_DIR}/qsa_indexer_r35.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/attention/qsa/qsa_indexer.py" \
   -v "${PATCH_DIR}/qsa_prefill_r32.py:/usr/local/lib/python3.12/site-packages/hcu_sglang/models/qwen/qsa_prefill.py" \
