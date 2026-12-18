@@ -13,8 +13,8 @@
 - **27 个原生 `gfx928` 无损 HIP 核函数（不引入 4-bit 量化）**：R37 在 R35（24 核）基础上新增 `gfx928_gdn_verify_r37`（多步无锁 GDN Verify）、`gfx928_hc_sw16_r37`（Sub-warp 16 HyperConnection）与 `gfx928_int8_linear_r37`（Split-K INT8 线性层），边界形态单测 **109/109 全通（0 NaN/Inf）**。
 - **DFlash2 `block_size=6` + `BF16` Draft KV 精度无损提速**：A/B 消融验证将 `--speculative-draft-kv-cache-dtype` 由 `fp8_e4m3` 切换为 `bf16` 后，平均接受长度（`spec_accept_length`）由 `3.126` 提升至 **`3.825`（`+22.4%`）**，单流 6 任务均值由 R35 的 `78.1 tok/s` 跃升至 **`95.9 tok/s`（`+22.8%`）**。
 - **三级 HiCache KV 卸载与跨进程共享 INT8 PLE**：GPU L1 `474,176` tokens（`FP8 E4M3` Target + `BF16` Draft，`post-graph` 剩余显存 `8.48 GB`）+ Host RAM L2 `948,416` Target / `948,480` Draft tokens（`16.19 GB` 主机内存，`hicache-ratio=2.0`）+ `/dev/shm` L3 文件缓存（`write_through_selective`，默认单卡上限 `20 GiB`），70K 上下文热命中 TTFT 由 `25.30 s` 降至 **`1.43 s`（`17.7×` 加速，命中率 `99.07%`）**；共享内存 INT8 PLE（`hcu_ple_shm_r32.py`）将多卡 PLE 常驻内存压缩至 `19.37 GiB` 跨进程复用。
-- **长上下文稳定推理（64K / 128K / 256K NIAH 100% & 可选 1M 挡位）**：R37 默认采用 `--mem-fraction-static 0.76`（规避 `0.81` 在 ~105K 处的显存临界 OOM），64K / 128K / 256K 大海捞针实测召回率均为 **100%**；亦保留 `PROFILE=1m` 启动脚本支持单卡 ~1M L1 KV 预填充。
-- **完整多模态视觉（VL）、思考解析与受限解码**：保留 `--mm-attention-backend sdpa` 原生视觉编码通路（128×128 图像端到端问答 `HTTP 200` 通过）；集成 `--reasoning-parser qwen4`（修复 SGLang `#56330`）、`--tool-call-parser qwen3_coder` 与原生 `gfx928` Triton 结构化输出掩码（`bitmask_ops_gfx928.py`）。
+- **长上下文稳定推理（64K / 128K / 256K NIAH 100%）**：R37 默认采用 `--mem-fraction-static 0.76`（规避 `0.81` 在 ~105K 处的显存临界 OOM），64K / 128K / 256K 大海捞针实测召回率均为 **100%**。
+- **完整多模态视觉（VL）、思考解析与受限解码**：采用 `--mm-attention-backend triton_attn`（`VisionTritonAttention`，$O(N)$ 显存，避免 `sdpa` 大图 OOM，已通过 4K 单图与 2K+4K 双图端到端压测）；集成 `--reasoning-parser qwen4`（修复 SGLang `#56330`）、`protocol_r37.py` + `serving_chat_r37.py`（完整兼容 OpenAI 8 档 `reasoning_effort`：`off / none / minimal / low / medium / high / xhigh / max`）、`--tool-call-parser qwen3_coder` 与原生 `gfx928` Triton 结构化输出掩码（`bitmask_ops_gfx928.py`）。
 
 ---
 
@@ -62,7 +62,7 @@
 | **64K 大海捞针（NIAH，`mem=0.76`）** | 65,838 tok | 23.39 s | **2,814 tok/s** | **100% 召回**（`ROBO-1350-WPMB`） |
 | **128K 大海捞针（NIAH，`mem=0.76`）** | 135,181 tok | 52.73 s | **2,564 tok/s** | **100% 召回**（`ROBO-1864-FUQD`） |
 | **256K 大海捞针（NIAH，`mem=0.76`）** | 270,308 tok | 166.96 s | **1,619 tok/s** | **100% 召回**（`ROBO-1400-OJIU`） |
-| **R35 `PROFILE=1m` 极限预填充** | 952,910 tok | 425.4 s | **2,240 tok/s** | 单卡 ~1M L1 KV 独立挡位（`launch_prod_r35_4to7.sh`） |
+| **R35 1M 极限预填充（参考基线）** | 952,910 tok | 425.4 s | **2,240 tok/s** | 关闭 HiCache、单卡 ~1M L1 KV 独立预填充实测 |
 
 ### 5. 全维度功能、算子单测与多模态视觉（VL）回归结果
 
@@ -71,7 +71,7 @@
 | **R37 算子边界单测** | `scripts/test_r37_kernels_unit.py`（GDN `13/13` + HC `8/8` + INT8 Linear `88/88`） | **109 / 109 PASS**（零 NaN/Inf） |
 | **基础推理、思考解析与工具调用** | `/health`、`17*23=391`、MATH Thinking `104.8 tok/s`、`qwen4` 零 `</think>` 泄漏、`qwen3_coder` 非流/流式 | **全部 PASS** |
 | **Radix 缓存、长生成与混合并发** | 5 轮 Radix（`5/5` 召回，`6–10×` TTFT 下降）、1024-tok 长生成（0 重复死循环）、`C=8` 长短混合批（`8/8 OK`） | **全部 PASS** |
-| **多模态视觉（VL）端到端测试** | 128×128 上红下蓝 PNG 视觉问答（`--mm-attention-backend sdpa`，`image_tokens=64`） | **HTTP 200 PASS**（准确回答上下色彩） |
+| **多模态视觉（VL）端到端压测** | 4K 单图（`3840×2160`，`8,195` tok）+ 2K/4K 双图（`11,793` tok），`--mm-attention-backend triton_attn` | **HTTP 200 PASS**（`8.84 s / 6.49 s`，零 OOM） |
 
 ---
 
@@ -93,17 +93,17 @@ docker pull harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu2
 mkdir -p /data/models
 
 # 2.1 下载官方 BF16 主模型（~106 GB）
-modelscope download --model Qwen/Qwen4-35B-A3B --local_dir /data/models/Qwen4-35B-A3B-BF16
+modelscope download --model Qwen/Qwen4-35B-A3B --local_dir /data/models/Qwen4-35B-A3B
 
-# 2.2 下载 DFlash2 草稿模型（~754 MB）
-modelscope download --model Qwen/Qwen4-35B-A3B-Dflash2 --local_dir /data/models/Qwen4-35B-A3B-Dflash2
+# 2.2 下载 DFlash2 草稿模型（~754 MB，注意发布组织为 RadixArk）
+modelscope download --model RadixArk/Qwen4-35B-A3B-Dflash2 --local_dir /data/models/Qwen4-35B-A3B-Dflash2
 
 # 2.3 离线生成 EXPERTS-INT8 权重（目标目录 /data/models/Qwen4-35B-A3B-EXPERTS-INT8）
 docker run --rm --ipc=host --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
   -v "$(pwd)":/work -v /data/models:/data/models \
   harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255 \
-  python3 /work/scripts/quantize_experts_int8.py \
-    --src /data/models/Qwen4-35B-A3B-BF16 \
+  python3 /work/scripts/quantize_qwen4_w8a8_int8.py \
+    --src /data/models/Qwen4-35B-A3B \
     --dst /data/models/Qwen4-35B-A3B-EXPERTS-INT8
 ```
 
@@ -127,11 +127,9 @@ bash scripts/launch_r37_fast_hicache.sh 0 18420 6
 # 运行全套功能、流式、长上下文 NIAH 与视觉 VL 回归验证
 python3 scripts/test_r37_full_suite.py --port 18420
 
-# 可选挡位（R35 1M L1 KV 模式，单卡 ~1M GPU KV，适合无需 HiCache 的超长单次输入）
-PROFILE=1m bash scripts/launch_prod_r35_4to7.sh 0
 ```
 
-> **多卡横向扩展提示**：多卡部署时，每卡独立启动无状态 `TP=1` 副本并通过前端 Router 负载均衡；多卡共享主机内存时，建议将 `--hicache-ratio` 设为 `1.5`（单卡约 `12.6 GB` Host RAM），多卡共享 `/dev/shm/qwen4_kv_l3` 以提升跨卡前缀缓存复用率。
+> **多卡横向扩展提示**：多卡部署时，每卡独立启动无状态 `TP=1` 副本并通过前端 Router 负载均衡；多卡共享主机内存时，建议将 `--hicache-ratio` 设为 `1.5`（单卡约 `12.6 GB` Host RAM），且**每卡必须使用独立的 L3 目录**（默认 `/dev/shm/qwen4_kv_l3_r37_hcu${GPU_ID}`），避免多卡共享同一目录引发 `OSError: Short read` 并发读写竞态。
 
 ---
 
@@ -150,13 +148,12 @@ k100ai-sglang-qwen4-35b/
 ├── scripts/
 │   ├── build_kernels.py                                 # 27 个 gfx928 HIP 扩展并行编译脚本
 │   ├── launch_r37_fast_hicache.sh                       # R37 极速 + 三级 HiCache + 视觉 VL 启动脚本（推荐）
-│   ├── launch_prod_r35_4to7.sh                          # R35 1M L1 KV 生产启动脚本
 │   ├── test_r37_kernels_unit.py                         # R37 算子 109 用例边界单元测试
 │   ├── test_r37_full_suite.py                           # R37 全套功能 / NIAH / 视觉 VL 回归套件
-│   └── quantize_experts_int8.py                         # 离线 EXPERTS-INT8 量化脚本
+│   ├── quantize_qwen4_w8a8_int8.py                      # 离线 EXPERTS-INT8 量化脚本
+│   └── quantize_ple_int8.py                             # 共享内存 INT8 PLE 离线量化脚本
 └── docs/
-    ├── 2026-12-16-r37-gfx928-kernels-and-hicache.md     # R37 算子、A/B 消融与三级 HiCache 技术报告
-    └── 2026-12-11-r35-1m-longctx-prefill-and-bitmask.md # R35 1M 预填充与 Bitmask 技术报告
+    └── 2026-12-16-r37-gfx928-kernels-and-hicache.md     # R37 算子、A/B 消融与三级 HiCache 技术报告
 ```
 
 ---
@@ -181,11 +178,11 @@ k100ai-sglang-qwen4-35b/
 ### Q2：为何将 Draft KV 设为 `bf16` 而目标模型 KV 保持 `fp8_e4m3`？
 目标模型拥有全部注意力层，使用 `fp8_e4m3` 可在无损召回下将 L1 容量翻倍；而 DFlash2 草稿模型仅 5 层、2 KV Head，`bf16` 仅额外占用 `1.13 GB` 显存，却消除了 FP8 量化噪声对草稿分布的扰动，使平均接受长度提升 `+22.4%`（`3.126 → 3.825`），直接拉升全挡位解码速度。
 
-### Q3：R37 是否支持多模态视觉（图片输入）？
-支持。`launch_r37_fast_hicache.sh` 完整保留 `--mm-attention-backend sdpa` 与视觉编码器 BF16 权重，已通过 128×128 PNG 端到端图像理解测试（`HTTP 200`，`image_tokens=64`）。
+### Q3：R37 是否支持高分辨率多模态视觉（图片输入）？
+支持。`launch_r37_fast_hicache.sh` 采用 `--mm-attention-backend triton_attn`（`VisionTritonAttention`，$O(N)$ 显存）并保留视觉编码器 BF16 权重，规避了 `sdpa` 在高分辨率图片下的 $O(N^2)$ 显存暴涨问题，已通过 4K 单图（`3840×2160`，`8,195` tok，`8.84 s`）与 2K+4K 双图（`11,793` tok，`6.49 s`）端到端压测（`HTTP 200`，零 OOM）。
 
 ### Q4：为何需要离线量化，而不能直接加载社区 W8A8 INT8 权重？
-社区全量 W8A8 权重通常同时量化注意力投影、共享专家与 GDN 线性层，且不包含适配 `gfx928` `sdot4` 核函数的 per-channel scale 排布。本方案通过 `quantize_experts_int8.py` 仅对 MoE 路由专家做无校准 INT8 量化，保留敏感层为 BF16，在无损精度下兼顾显存压缩与原生算子峰值带宽。
+社区全量 W8A8 权重通常同时量化敏感层，且不包含适配 `gfx928` `sdot4` 核函数的 per-channel scale 排布。本方案通过 `scripts/quantize_qwen4_w8a8_int8.py` 对线性层与 MoE 专家做无校准 per-channel INT8 量化，保留 `lm_head`、视觉编码器、`ple`、`hyper_connection`、`linear_attn` 与 `indexer` 为 BF16，在无损精度下兼顾显存压缩与原生算子峰值带宽。
 
 ---
 
