@@ -55,6 +55,7 @@ docker run -d --name "${NAME}" --restart unless-stopped \
   -v "${CONF_DIR}/moe_configs_r26:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/moe/moe_runner/triton_utils/configs/triton_3_7_0" \
   -v "${PATCH_DIR}/r37_unquant.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/quantization/unquant.py" \
   -v "${PATCH_DIR}/bitmask_ops_gfx928.py:/usr/local/lib/python3.12/site-packages/sglang/srt/constrained/bitmask_ops.py" \
+  -v "${PATCH_DIR}/bitmask_ops_gfx928.py:/usr/local/lib/python3.12/site-packages/sglang/kernels/ops/grammar/bitmask_ops.py" \
   -v "${PATCH_DIR}/w8a8_int8_r24.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/quantization/w8a8_int8.py" \
   -v "${PATCH_DIR}/r37_hyperconnection.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/hyperconnection.py" \
   -v "${PATCH_DIR}/logits_processor_r9.py:/usr/local/lib/python3.12/site-packages/sglang/srt/layers/logits_processor.py" \
