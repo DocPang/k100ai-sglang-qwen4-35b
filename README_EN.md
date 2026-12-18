@@ -13,7 +13,7 @@
 - **27 Native Lossless `gfx928` HIP Kernels (No 4-bit Quantization)**: R37 adds `gfx928_gdn_verify_r37` (multi-step GDN verify), `gfx928_hc_sw16_r37` (sub-warp 16 HyperConnection), and `gfx928_int8_linear_r37` (Split-K INT8 linear) atop the 24 R5–R25 kernels, verified with **109/109 edge-shape unit tests passing (zero NaN/Inf)**.
 - **DFlash2 `block_size=6` + `BF16` Draft KV**: Controlled A/B ablation confirms switching `--speculative-draft-kv-cache-dtype` from `fp8_e4m3` to `bf16` raises `spec_accept_length` from `3.126` to **`3.825` (`+22.4%`)**, lifting 6-task `C=1` mean decode speed from `78.1` (R35) to **`95.9 tok/s` (`+22.8%`)**.
 - **3-Tier HiCache KV Offload & Cross-Process Shared INT8 PLE**: Combines GPU L1 (`474,176` tokens, `8.48 GB` post-graph headroom), Host RAM L2 (`948,416` target / `948,480` draft tokens, `16.19 GB` host RAM at `hicache-ratio=2.0`), and `/dev/shm` L3 file backend (`write_through_selective`, `20 GiB` default cap per card), accelerating 70K warm-cache TTFT from `25.30 s` to **`1.43 s` (`17.7×` speedup, `99.07%` hit rate)**. Shared-memory INT8 PLE (`hcu_ple_shm_r32.py`) keeps multi-card PLE footprint at `19.37 GiB` total.
-- **Long-Context Stability & Multimodal Vision (VL)**: Uses `--mem-fraction-static 0.76` to eliminate ~105K temporary-buffer OOMs seen at `0.81`, achieving **100% NIAH recall across 64K / 128K / 256K** while preserving `--mm-attention-backend sdpa` (end-to-end VL `HTTP 200` verified), `--reasoning-parser qwen4` (`#56330` fix), `--tool-call-parser qwen3_coder`, and native `gfx928` Triton structured-output bitmasks (`bitmask_ops_gfx928.py`).
+- **Long-Context Stability & Multimodal Vision (VL)**: Uses `--mem-fraction-static 0.76` to eliminate ~105K temporary-buffer OOMs seen at `0.81`, achieving **100% NIAH recall across 64K / 128K / 256K** while adopting `--mm-attention-backend triton_attn` ($O(N)$ memory, verified on 4K single-image and 2K+4K multi-image stress tests with zero OOM), `--reasoning-parser qwen4` (`#56330` fix), full 8-level OpenAI `reasoning_effort` normalization (`protocol_r37.py` + `serving_chat_r37.py`), `--tool-call-parser qwen3_coder`, and native `gfx928` Triton structured-output bitmasks (`bitmask_ops_gfx928.py`).
 
 ---
 
@@ -59,7 +59,7 @@
 | **64K NIAH (`mem=0.76`)** | 65,838 tok | 23.39 s | **2,814 tok/s** | **100% recall** (`ROBO-1350-WPMB`) |
 | **128K NIAH (`mem=0.76`)** | 135,181 tok | 52.73 s | **2,564 tok/s** | **100% recall** (`ROBO-1864-FUQD`) |
 | **256K NIAH (`mem=0.76`)** | 270,308 tok | 166.96 s | **1,619 tok/s** | **100% recall** (`ROBO-1400-OJIU`) |
-| **R35 `PROFILE=1m` Single-Card Prefill** | 952,910 tok | 425.4 s | **2,240 tok/s** | Dedicated ~1M L1 KV profile (`launch_prod_r35_4to7.sh`) |
+| **R35 1M Single-Card Prefill (Reference)** | 952,910 tok | 425.4 s | **2,240 tok/s** | Standalone ~1M L1 KV prefill without HiCache |
 
 ---
 
@@ -70,13 +70,16 @@
 ```bash
 docker pull harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255
 
-# Download official BF16 base model (~106 GB) and DFlash2 draft model (~754 MB) into /data/models/,
-# then run offline MoE routed-expert INT8 quantization (attention, GDN, shared experts, and vision remain BF16):
+# Download official BF16 base model (~106 GB) and RadixArk DFlash2 draft model (~754 MB):
+modelscope download --model Qwen/Qwen4-35B-A3B --local_dir /data/models/Qwen4-35B-A3B
+modelscope download --model RadixArk/Qwen4-35B-A3B-Dflash2 --local_dir /data/models/Qwen4-35B-A3B-Dflash2
+
+# Run offline W8A8 INT8 quantization (lm_head, vision, PLE, HC, GDN, and indexer remain BF16):
 docker run --rm --ipc=host --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
   -v "$(pwd)":/work -v /data/models:/data/models \
   harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255 \
-  python3 /work/scripts/quantize_experts_int8.py \
-    --src /data/models/Qwen4-35B-A3B-BF16 \
+  python3 /work/scripts/quantize_qwen4_w8a8_int8.py \
+    --src /data/models/Qwen4-35B-A3B \
     --dst /data/models/Qwen4-35B-A3B-EXPERTS-INT8
 ```
 
