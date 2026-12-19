@@ -100,7 +100,9 @@ _hc_sw16_cache = {}
 if os.environ.get("QWEN4_GFX928_FUSED_HC", "0") == "1":
     try:
         import importlib.util as _ilu_sw16
-        _so_sw16 = "/work/ext_build_hc_r37/gfx928_hc_sw16_r37.so"
+        _so_sw16 = "/work/ext_build_hc_sw16_r37/gfx928_hc_sw16_r37.so"
+        if not os.path.exists(_so_sw16):
+            _so_sw16 = "/work/ext_build_hc_r37/gfx928_hc_sw16_r37.so"
         if not os.path.exists(_so_sw16):
             _so_sw16 = "/lab/build_hc_r37/gfx928_hc_sw16_r37.so"
         if os.path.exists(_so_sw16):
