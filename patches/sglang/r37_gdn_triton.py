@@ -18,7 +18,7 @@ _GFX928_GDN_VERIFY = None
 if _os_gdn.environ.get("QWEN4_GFX928_GDN_VERIFY", "0") == "1":
     try:
         _so_v = "/work/ext_build_gdn_verify_r37/gfx928_gdn_verify_r37.so"
-        if not os.path.exists(_so_v):
+        if not _os_gdn.path.exists(_so_v):
             _so_v = "/lab/build_gdn_verify_r37/gfx928_gdn_verify_r37.so"
         if _os_gdn.path.exists(_so_v):
             _spec_v = _ilu_gdn.spec_from_file_location("gfx928_gdn_verify_r37", _so_v)
