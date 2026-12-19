@@ -42,16 +42,25 @@ static __device__ __forceinline__ float wave64_max_f32(float v) {
 }
 
 // Quantize BF16 x[M, K=2048] -> INT8 a_q[M, 2048] + a_scale[M]
+// R38: Fuse float4 zero-clear of out_f32[M, 2048] to eliminate 40 torch::zeros launches/step
 __global__ void quant_x_2048_gfx928_kernel(
     const hip_bfloat16* __restrict__ x,
     int8_t* __restrict__ a_q,
     float*  __restrict__ a_scale,
+    float*  __restrict__ out_f32,
     int K
 ) {
     const int m = blockIdx.x;
     const int lane = threadIdx.x; // 0..63
     const hip_bfloat16* src = x + (int64_t)m * K;
     int8_t* dst = a_q + (int64_t)m * K;
+    float* out_row = out_f32 + (int64_t)m * K;
+
+    const float4 z4 = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) {
+        reinterpret_cast<float4*>(out_row + lane * 32)[i] = z4;
+    }
 
     float vals[32];
     float amax = 0.0f;
@@ -312,13 +321,14 @@ torch::Tensor gfx928_int8_moe_v2_forward(
     auto group_len    = torch::empty({total_slots}, i32_opts);
     auto sorted_slots = torch::empty({total_slots}, i32_opts);
     auto num_unique   = torch::empty({1}, i32_opts);
-    auto out_f32      = torch::zeros({M, K}, f32_opts);
+    auto out_f32      = torch::empty({M, K}, f32_opts);
     auto out_bf16     = torch::empty({M, K}, x.options());
 
     hipStream_t stream = (hipStream_t)c10::hip::getCurrentHIPStream().stream();
 
     hipLaunchKernelGGL(quant_x_2048_gfx928_kernel, dim3(M), dim3(64), 0, stream,
-        reinterpret_cast<const hip_bfloat16*>(x_c.data_ptr()), a_q.data_ptr<int8_t>(), a_scale.data_ptr<float>(), K);
+        reinterpret_cast<const hip_bfloat16*>(x_c.data_ptr()), a_q.data_ptr<int8_t>(), a_scale.data_ptr<float>(),
+        out_f32.data_ptr<float>(), K);
 
     hipLaunchKernelGGL(bucket_experts_256_kernel, dim3(1), dim3(256), 0, stream,
         ids_c.data_ptr<int32_t>(), unique_e.data_ptr<int32_t>(), group_start.data_ptr<int32_t>(),
