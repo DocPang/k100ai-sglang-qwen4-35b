@@ -294,7 +294,7 @@ class TritonGDNKernel(LinearAttnKernelBase):
             and (
                 (cache_steps == 1 and 1 <= B_tv <= 64)
                 or (cache_steps == 2 and 1 <= B_tv <= 16)
-                or (3 <= cache_steps <= 8 and 1 <= B_tv <= 4)
+                or (3 <= cache_steps <= 8 and 1 <= B_tv <= 8 and retrieve_parent_token is None)
             )
             and q.dtype == torch.bfloat16
             and ssm_states.dtype == torch.bfloat16
