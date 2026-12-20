@@ -64,6 +64,24 @@ if _os_m2.environ.get('QWEN4_GFX928_NATIVE_MOE', '0') == '1':
     except Exception as _er21:
         print(f'[R21] moe r21 err: {_er21}', flush=True)
 
+_GFX928_MOE_V4 = None
+if _os_m2.environ.get('QWEN4_GFX928_NATIVE_MOE', '0') == '1' and _os_m2.environ.get('QWEN4_GFX928_MOE_V4', '1') == '1':
+    try:
+        import importlib.util as _ilu_m4
+        for _so_m4 in (
+            '/work/ext_build_moe_v4_r39/gfx928_int8_moe_v4_r39.so',
+            '/r39/build/gfx928_int8_moe_v4_r39/gfx928_int8_moe_v4_r39.so',
+        ):
+            if _os_m2.path.exists(_so_m4):
+                _sp_m4 = _ilu_m4.spec_from_file_location('gfx928_int8_moe_v4_r39', _so_m4)
+                _md_m4 = _ilu_m4.module_from_spec(_sp_m4)
+                _sp_m4.loader.exec_module(_md_m4)
+                _GFX928_MOE_V4 = _md_m4
+                print(f'[R39] Loaded adaptive dual-path MoE v4 {_so_m4} (M=1..96)', flush=True)
+                break
+    except Exception as _em4:
+        print(f'[R39] moe v4 err: {_em4}', flush=True)
+
 from torch.nn.parameter import Parameter
 
 from sglang.kernels.ops.quantization.int8_kernel import per_token_quant_int8
@@ -443,10 +461,11 @@ class W8A8Int8MoEMethod(FusedMoEMethodBase):
             )
             return StandardCombineInput(hidden_states=output)
 
+        _max_native_m = 96 if _GFX928_MOE_V4 is not None else 64
         if (
-            _GFX928_MOE is not None
+            (_GFX928_MOE_V4 is not None or _GFX928_MOE is not None)
             and x.dtype == torch.bfloat16
-            and 1 <= x.shape[0] <= 64
+            and 1 <= x.shape[0] <= _max_native_m
             and x.shape[1] == 2048
             and layer.w2_weight.shape[2] == 512
             and not self.moe_runner_config.apply_router_weight_on_input
@@ -457,7 +476,12 @@ class W8A8Int8MoEMethod(FusedMoEMethodBase):
             )
         ):
             topk_weights, topk_ids, _ = topk_output
-            if _GFX928_MOE_V3 is not None and x.shape[0] >= 9:
+            if _GFX928_MOE_V4 is not None and x.shape[0] >= 2:
+                output = _GFX928_MOE_V4.forward_bf16(
+                    x, layer.w13_weight, layer.w13_weight_scale,
+                    layer.w2_weight, layer.w2_weight_scale, topk_ids, topk_weights,
+                )
+            elif _GFX928_MOE_V3 is not None and x.shape[0] >= 9:
                 output = _GFX928_MOE_V3.forward_bf16(
                     x, layer.w13_weight, layer.w13_weight_scale,
                     layer.w2_weight, layer.w2_weight_scale, topk_ids, topk_weights,

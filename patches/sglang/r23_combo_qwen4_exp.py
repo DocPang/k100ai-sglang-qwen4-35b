@@ -15,15 +15,23 @@ _GFX928_GDN_MONO = None
 if os.environ.get("QWEN4_GFX928_GDN_MONO", "1") == "1":
     try:
         import importlib.util as _ilu_gdn
-        _gdn_so = "/work/ext_build_gdn_mono_r23/r23_gdnmono_gfx928.so"
-        if os.path.exists(_gdn_so):
-            _spec_gdn = _ilu_gdn.spec_from_file_location("r23_gdnmono_gfx928", _gdn_so)
-            _mod_gdn = _ilu_gdn.module_from_spec(_spec_gdn)
-            _spec_gdn.loader.exec_module(_mod_gdn)
-            _GFX928_GDN_MONO = _mod_gdn
-            print("[R23] Loaded Barrier-Free GDN Fused Pre/Post r23_gdnmono_gfx928.so (M=1..32)", flush=True)
+        _gdn_candidates = []
+        if os.environ.get("QWEN4_GFX928_GDN_R39", "1") == "1":
+            _gdn_candidates.extend([
+                ("r39_gdnmono_gfx928", "/work/ext_build_gdn_mono_r39/r39_gdnmono_gfx928.so", "[R39] Loaded SW16-pre + 512blk-post GDN Fused Pre/Post"),
+                ("r39_gdnmono_gfx928", "/r39/build/r39_gdnmono_gfx928/r39_gdnmono_gfx928.so", "[R39] Loaded SW16-pre + 512blk-post GDN Fused Pre/Post"),
+            ])
+        _gdn_candidates.append(("r23_gdnmono_gfx928", "/work/ext_build_gdn_mono_r23/r23_gdnmono_gfx928.so", "[R23] Loaded Barrier-Free GDN Fused Pre/Post"))
+        for _gdn_name, _gdn_so, _gdn_msg in _gdn_candidates:
+            if os.path.exists(_gdn_so):
+                _spec_gdn = _ilu_gdn.spec_from_file_location(_gdn_name, _gdn_so)
+                _mod_gdn = _ilu_gdn.module_from_spec(_spec_gdn)
+                _spec_gdn.loader.exec_module(_mod_gdn)
+                _GFX928_GDN_MONO = _mod_gdn
+                print(f"{_gdn_msg} {_gdn_so} (M=1..36)", flush=True)
+                break
     except Exception as _e_gdn:
-        print(f"[R23] Failed to load r23_gdnmono_gfx928.so: {_e_gdn}", flush=True)
+        print(f"[R39/R23] Failed to load GDN mono kernel: {_e_gdn}", flush=True)
 
 _GFX928_FFN_MONO = None
 if _os_r22.environ.get("QWEN4_GFX928_FFN_MONO", "1") == "1":
@@ -1837,7 +1845,7 @@ class Qwen4ExpLinearDecoderLayer(
             and hidden_states.is_cuda
             and hidden_states.dtype == torch.bfloat16
             and hidden_states.ndim == 2
-            and 1 <= hidden_states.shape[0] <= int(os.environ.get("QWEN4_GFX928_GDN_MONO_MAX_M", "16"))
+            and 1 <= hidden_states.shape[0] <= int(os.environ.get("QWEN4_GFX928_GDN_MONO_MAX_M", "36"))
             and hidden_states.shape[1] == 2048
             and get_parallel().tp_size == 1
             and not get_attn_tp_context().input_scattered

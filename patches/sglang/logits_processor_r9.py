@@ -32,6 +32,24 @@ if os.environ.get("QWEN4_GFX928_INT8_LM_HEAD", "0") == "1":
     except Exception as _e:
         print(f"[QWEN4-GFX928] Failed to load lm_head kernel: {_e}", flush=True)
 
+_GFX928_BF16_LM_HEAD_R39 = None
+if os.environ.get("QWEN4_GFX928_BF16_LM_HEAD_R39", "1") == "1":
+    try:
+        import importlib.util as _ilu_lm39
+        for _so_lm39 in (
+            "/work/ext_build_bf16_lm_head_r39/gfx928_bf16_lm_head_mmac_r39.so",
+            "/r39/build/gfx928_bf16_lm_head_mmac_r39/gfx928_bf16_lm_head_mmac_r39.so",
+        ):
+            if os.path.exists(_so_lm39):
+                _sp_lm39 = _ilu_lm39.spec_from_file_location("gfx928_bf16_lm_head_mmac_r39", _so_lm39)
+                _md_lm39 = _ilu_lm39.module_from_spec(_sp_lm39)
+                _sp_lm39.loader.exec_module(_md_lm39)
+                _GFX928_BF16_LM_HEAD_R39 = _md_lm39
+                print(f"[R39] Loaded lossless BF16 MMAC lm_head {_so_lm39} (M=1..64, 1.11x-2.09x)", flush=True)
+                break
+    except Exception as _elm39:
+        print(f"[R39] Failed to load bf16 lm_head r39: {_elm39}", flush=True)
+
 from contextlib import contextmanager
 from enum import IntEnum
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -1055,6 +1073,19 @@ class LogitsProcessor(nn.Module):
                         logits = torch.matmul(
                             hidden_states.to(lm_head.weight.dtype), lm_head.weight.T
                         )
+                elif (
+                    _GFX928_BF16_LM_HEAD_R39 is not None
+                    and hidden_states.is_cuda
+                    and hidden_states.dtype == torch.bfloat16
+                    and lm_head.weight.dtype == torch.bfloat16
+                    and lm_head.weight.ndim == 2
+                    and lm_head.weight.shape[1] == 2048
+                    and lm_head.weight.shape[0] % 64 == 0
+                    and 1 <= hidden_states.shape[0] <= 64
+                ):
+                    logits = _GFX928_BF16_LM_HEAD_R39.bf16_mmac_linear(
+                        hidden_states.contiguous(), lm_head.weight.data.contiguous()
+                    )
                 else:
                     logits = torch.matmul(
                         hidden_states.to(lm_head.weight.dtype), lm_head.weight.T

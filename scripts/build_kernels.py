@@ -55,6 +55,11 @@ TARGETS = [
     ("gfx928_gdn_verify_r37", "gfx928_gdn_verify_r37.hip", "ext_build_gdn_verify_r37"),
     ("gfx928_hc_sw16_r37", "gfx928_hc_sw16_r37.hip", "ext_build_hc_sw16_r37"),
     ("gfx928_int8_linear_r37", "gfx928_int8_linear_r37.hip", "ext_build_int8_linear_r37"),
+    # R39 Kernels (Adaptive Dual-Path MoE v4, Fused HC Mix+CombineNorm, 512-blk GDN Pre/Post, Coalesced BF16 LM Head MMAC)
+    ("gfx928_int8_moe_v4_r39", "gfx928_int8_moe_v4_r39.hip", "ext_build_moe_v4_r39"),
+    ("gfx928_hc_r39", "gfx928_hc_r39.hip", "ext_build_hc_r39"),
+    ("r39_gdnmono_gfx928", "r39_gdnmono_gfx928.hip", "ext_build_gdn_mono_r39"),
+    ("gfx928_bf16_lm_head_mmac_r39", "gfx928_bf16_lm_head_mmac_r39.hip", "ext_build_bf16_lm_head_r39"),
 ]
 
 

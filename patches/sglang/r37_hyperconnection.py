@@ -142,6 +142,24 @@ if os.environ.get('QWEN4_GFX928_FUSED_HC', '0') == '1':
     except Exception as _e_hc2:
         print(f'[R14] Failed to load HC v2: {_e_hc2}', flush=True)
 
+_GFX928_HC_R39 = None
+if os.environ.get('QWEN4_GFX928_FUSED_HC', '0') == '1' and os.environ.get('QWEN4_GFX928_HC_R39', '1') == '1':
+    try:
+        import importlib.util as _ilu_hcr39
+        for _so_hcr39 in (
+            '/work/ext_build_hc_r39/gfx928_hc_r39.so',
+            '/r39/build/gfx928_hc_r39/gfx928_hc_r39.so',
+        ):
+            if os.path.exists(_so_hcr39):
+                _sp_hcr39 = _ilu_hcr39.spec_from_file_location('gfx928_hc_r39', _so_hcr39)
+                _md_hcr39 = _ilu_hcr39.module_from_spec(_sp_hcr39)
+                _sp_hcr39.loader.exec_module(_md_hcr39)
+                _GFX928_HC_R39 = _md_hcr39
+                print(f'[R39] Loaded fused HC mix (SW16+W8A16 M=1..64) + combine_and_norm {_so_hcr39}', flush=True)
+                break
+    except Exception as _ehcr39:
+        print(f'[R39] HC R39 err: {_ehcr39}', flush=True)
+
 
 import torch.nn as nn
 import torch.nn.functional as F
@@ -417,7 +435,7 @@ class GatedResidual(HyperConnectionBase):
             and hyper_input_normed.shape[0] >= 1
         ):
             _hin = hyper_input_normed.contiguous()
-            if _GFX928_HC_SW16 is not None and _hin.shape[0] <= 8:
+            if (_GFX928_HC_R39 is not None or _GFX928_HC_SW16 is not None) and _hin.shape[0] <= 8:
                 _wu = self.input_mix_weight_up.weight.data
                 _k16 = _wu.data_ptr()
                 _p16 = _hc_sw16_cache.get(_k16)
@@ -430,10 +448,16 @@ class GatedResidual(HyperConnectionBase):
                     _p16 = (_wd_q, _wd_s, _q16, _s16)
                     _hc_sw16_cache[_k16] = _p16
                 if _p16 is not None:
-                    mixed_input = _GFX928_HC_SW16.hc_mix_sw16_i8down(
-                        _hin,
-                        _p16[0], _p16[1], _p16[2], _p16[3],
-                    )
+                    if _GFX928_HC_R39 is not None:
+                        mixed_input = _GFX928_HC_R39.hc_mix_sw16_r39(
+                            _hin,
+                            _p16[0], _p16[1], _p16[2], _p16[3],
+                        )
+                    else:
+                        mixed_input = _GFX928_HC_SW16.hc_mix_sw16_i8down(
+                            _hin,
+                            _p16[0], _p16[1], _p16[2], _p16[3],
+                        )
                 else:
                     mixed_input = _GFX928_HC.hc_mix(
                         _hin,
@@ -446,7 +470,7 @@ class GatedResidual(HyperConnectionBase):
                     self.input_mix_weight_down.weight.data.contiguous(),
                     self.input_mix_weight_up.weight.data.contiguous(),
                 )
-            elif _GFX928_HC_W16 is not None and _hin.shape[0] <= 32:
+            elif _GFX928_HC_W16 is not None and _hin.shape[0] <= (64 if _GFX928_HC_R39 is not None else 32):
                 _wd = self.input_mix_weight_down.weight.data
                 _wu = self.input_mix_weight_up.weight.data
                 _key = (_wd.data_ptr(), _wu.data_ptr())
@@ -459,7 +483,10 @@ class GatedResidual(HyperConnectionBase):
                         return _GFX928_HC_W16.pack_w8_k64(q), s
                     _pack = (*_qp(_wd), *_qp(_wu))
                     _hc_w16_cache[_key] = _pack
-                mixed_input = _GFX928_HC_W16.hc_mix_w8a16(_hin, _pack[0], _pack[1], _pack[2], _pack[3])
+                if _GFX928_HC_R39 is not None:
+                    mixed_input = _GFX928_HC_R39.hc_mix_w8a16_r39(_hin, _pack[0], _pack[1], _pack[2], _pack[3])
+                else:
+                    mixed_input = _GFX928_HC_W16.hc_mix_w8a16(_hin, _pack[0], _pack[1], _pack[2], _pack[3])
             elif _GFX928_HC_V2 is not None:
                 _m = _GFX928_HC_V2.hc_div4_silu_bf16(F.linear(_hin, self.input_mix_weight_down.weight.data))
                 _g = F.linear(_m, self.input_mix_weight_up.weight.data)
@@ -542,7 +569,7 @@ class GatedResidual(HyperConnectionBase):
         The BF16 combine result is retained before calculating the next norm.
         Callers must only pass the norm when no PLE or other update intervenes.
         """
-        hyper_input, _, partials = residuals
+        hyper_input, hyper_input_normed, partials = residuals
         if (
             partials is not None
             and next_norm is not None
@@ -564,6 +591,31 @@ class GatedResidual(HyperConnectionBase):
                 next_norm.weight,
                 next_norm.variance_epsilon,
             )
+        if (
+            _GFX928_HC_R39 is not None
+            and partials is None
+            and next_norm is not None
+            and block_output.is_cuda
+            and block_output.dtype == torch.bfloat16
+            and hyper_input.dtype == torch.bfloat16
+            and hyper_input_normed.dtype == torch.bfloat16
+            and self.block_inject_weight.weight.dtype == torch.bfloat16
+            and next_norm.weight.dtype == torch.bfloat16
+            and self.hc_count == 4
+            and self.hidden_size == 2048
+            and next_norm.group_size == 2048
+            and self.block_inject_weight.weight.shape == (4, 8192)
+            and 1 <= block_output.shape[0] <= 64
+        ):
+            _out_res, _out_norm = _GFX928_HC_R39.hc_combine_and_norm_r39(
+                block_output.contiguous(),
+                hyper_input.contiguous(),
+                hyper_input_normed.contiguous(),
+                self.block_inject_weight.weight.data.contiguous(),
+                next_norm.weight.data.contiguous(),
+                float(next_norm.variance_epsilon),
+            )
+            return _out_res, _out_norm
         return self.combine(block_output, residuals), None
 
     def combine(
