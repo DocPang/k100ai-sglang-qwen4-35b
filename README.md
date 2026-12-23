@@ -1,5 +1,8 @@
 # 海光 K100AI (`gfx928`) 部署 Qwen4-35B-A3B — SGLang R37 + HiCache
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE_SCOPE.md)
+
+
 <p align="center">
   <b>简体中文</b> | <a href="./README_EN.md">English</a>
 </p>
@@ -186,6 +189,6 @@ k100ai-sglang-qwen4-35b/
 
 ---
 
-## 开源协议
+## 许可证
 
-本项目基于 [Apache-2.0 License](./LICENSE) 开源。
+本仓库由 DocPang 持有版权且有权重新许可的原创内容采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)，排除 Anthropic 及协议定义的关联方。第三方代码、上游派生内容、模型、固件和运行时保留各自许可；适用范围见 [LICENSE_SCOPE.md](LICENSE_SCOPE.md)。
