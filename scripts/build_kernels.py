@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build all 27 native Hygon K100AI (gfx928) HIP extensions for SGLang R37 Qwen4-35B-A3B.
+"""Build all 32 native Hygon K100AI (gfx928) HIP extensions for SGLang R41 Qwen4-35B-A3B.
 
 Run inside the DTK 26.10 + SGLang 0.5.22 container with this repo mounted at /work:
     python3 /work/scripts/build_kernels.py          # default: up to 8 parallel workers
@@ -60,6 +60,8 @@ TARGETS = [
     ("gfx928_hc_r39", "gfx928_hc_r39.hip", "ext_build_hc_r39"),
     ("r39_gdnmono_gfx928", "r39_gdnmono_gfx928.hip", "ext_build_gdn_mono_r39"),
     ("gfx928_bf16_lm_head_mmac_r39", "gfx928_bf16_lm_head_mmac_r39.hip", "ext_build_bf16_lm_head_r39"),
+    # R41 Kernel (M=1..64 W8A16 BF16-MMAC + Zero-Alloc HIP Dequant)
+    ("r41_w8a16_mmac", "r41_w8a16_mmac.hip", "ext_build_w8a16_r41"),
 ]
 
 
@@ -87,7 +89,7 @@ def _build_one(target: tuple[str, str, str], force: bool = False) -> tuple[str, 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build all 27 gfx928 HIP extensions.")
+    parser = argparse.ArgumentParser(description="Build all 32 gfx928 HIP extensions.")
     parser.add_argument(
         "-j",
         "--jobs",

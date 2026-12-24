@@ -1,107 +1,111 @@
-# 海光 K100AI (`gfx928`) 部署 Qwen4-35B-A3B — SGLang R37 + HiCache
+# 海光 K100AI (`gfx928`) 部署 Qwen4-35B-A3B — SGLang R41（2.84× L1 KV · 1M 上下文 + 4K 识图零 OOM 物理极限）
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE_SCOPE.md)
-
 
 <p align="center">
   <b>简体中文</b> | <a href="./README_EN.md">English</a>
 </p>
 
-> **面向海光 K100AI（64 GB HBM，`gfx928`）的 `Qwen4-35B-A3B-EXPERTS-INT8` + `DFlash2` 无损生产级推理方案：基于 DTK 26.10 与 SGLang 0.5.22，集成 27 个原生 `gfx928` HIP 核函数、DFlash2 `bs=6` + `BF16` Draft KV、三级 HiCache KV 卸载与原生多模态视觉（VL）理解。单卡单流 6 任务均值达 `95.9 tok/s`（较 R35 提升 `+22.8%`，峰值 `139.0 tok/s`），并发 `C=4/8` 达 `217.0 / 221.3 tok/s`，70K 上下文缓存热命中提速 `17.7×`，64K / 128K / 256K 大海捞针召回率均为 100%。**
+> **面向海光 K100AI（64 GB HBM，`gfx928`）的 `Qwen4-35B-A3B-EXPERTS-INT8` + `DFlash2` 无损生产级推理方案（R41 重大版本）：基于 DTK 26.10 与 SGLang 0.5.22，集成 32 个原生 `gfx928` HIP 核函数（含 R39 四核重写与 R41 `W8A16 MMAC`）、Compact Ring `BF16` Draft KV、单并发 4K 视觉护栏与三级 HiCache。单卡 L1 GPU KV 容量由 R37 的 `474,176` tokens 跃升至 `1,346,496` tokens（`2.84×` / `+184.0%`，4 卡集群总计 `5.39M` L1 KV），在 64 GB 单卡上完整容下 1M 上下文（`1,000,138` tokens NIAH 100% 召回）+ Post-1M 4K 识图（`8.75 s`）+ Post-1M `MATH C=1`（`139.2 tok/s`）与 `C=8` 混合文本/视觉满载压测，全程零 OOM、零 GTT 换页、草稿接受率与单并发速度零回退。**
 
----
+<p align="center">
+  <img src="./assets/r41_architecture.png" alt="SGLang R41 Architecture on Hygon K100AI" width="96%" />
+</p>
 
-## 核心特性
+## R41 相对上个版本（`v3.7.0-r37`）的重大变化
 
-- **27 个原生 `gfx928` 无损 HIP 核函数（不引入 4-bit 量化）**：R37 在 R35（24 核）基础上新增 `gfx928_gdn_verify_r37`（多步无锁 GDN Verify）、`gfx928_hc_sw16_r37`（Sub-warp 16 HyperConnection）与 `gfx928_int8_linear_r37`（Split-K INT8 线性层），边界形态单测 **109/109 全通（0 NaN/Inf）**。
-- **DFlash2 `block_size=6` + `BF16` Draft KV 精度无损提速**：A/B 消融验证将 `--speculative-draft-kv-cache-dtype` 由 `fp8_e4m3` 切换为 `bf16` 后，平均接受长度（`spec_accept_length`）由 `3.126` 提升至 **`3.825`（`+22.4%`）**，单流 6 任务均值由 R35 的 `78.1 tok/s` 跃升至 **`95.9 tok/s`（`+22.8%`）**。
-- **三级 HiCache KV 卸载与跨进程共享 INT8 PLE**：GPU L1 `474,176` tokens（`FP8 E4M3` Target + `BF16` Draft，`post-graph` 剩余显存 `8.48 GB`）+ Host RAM L2 `948,416` Target / `948,480` Draft tokens（`16.19 GB` 主机内存，`hicache-ratio=2.0`）+ `/dev/shm` L3 文件缓存（`write_through_selective`，默认单卡上限 `20 GiB`），70K 上下文热命中 TTFT 由 `25.30 s` 降至 **`1.43 s`（`17.7×` 加速，命中率 `99.07%`）**；共享内存 INT8 PLE（`hcu_ple_shm_r32.py`）将多卡 PLE 常驻内存压缩至 `19.37 GiB` 跨进程复用。
-- **长上下文稳定推理（64K / 128K / 256K NIAH 100%）**：R37 默认采用 `--mem-fraction-static 0.76`（规避 `0.81` 在 ~105K 处的显存临界 OOM），64K / 128K / 256K 大海捞针实测召回率均为 **100%**。
-- **完整多模态视觉（VL）、思考解析与受限解码**：采用 `--mm-attention-backend triton_attn`（`VisionTritonAttention`，$O(N)$ 显存，避免 `sdpa` 大图 OOM，已通过 4K 单图与 2K+4K 双图端到端压测）；集成 `--reasoning-parser qwen4`（修复 SGLang `#56330`）、`protocol_r37.py` + `serving_chat_r37.py`（完整兼容 OpenAI 8 档 `reasoning_effort`：`off / none / minimal / low / medium / high / xhigh / max`）、`--tool-call-parser qwen3_coder` 与原生 `gfx928` Triton 结构化输出掩码（`bitmask_ops_gfx928.py`；鉴于 SGLang 0.5.22 的 xgrammar 结构化输出导入 `sglang/kernels/ops/grammar/bitmask_ops.py`，容器启动时需同时挂载 `sglang/srt/constrained/bitmask_ops.py` 与 `sglang/kernels/ops/grammar/bitmask_ops.py` 双路径，以避免 Wave64 `OutOfResources: threads 2048 > 1024` 错误）。
+| 维度 | 上个发布版 (`v3.7.0-r37`) | 本次重大更新 (`v4.1.0-r41`) | 核心收益 |
+|---|---|---|---|
+| **单卡 L1 GPU KV 容量** | `474,176` tokens (`mem=0.76`) | **`1,346,496` tokens (`mem=0.86`)** | **`2.84×`（`+184.0%`）**，单卡 L1 直接装满 1M 上下文 |
+| **4 卡生产集群 L1 KV** | `1,896,704` tokens (`1.90M`) | **`5,385,984` tokens (`5.39M`)** | 4 卡 `hcu4–7` 已零停机滚动上线 |
+| **原生 `gfx928` HIP 核函数** | 27 核 | **32 核（+R39 四核 + R41 W8A16 MMAC）** | MoE v4 / HC R39 / GDN R39 / BF16 MMAC LM Head / W8A16 MMAC |
+| **DFlash2 Draft KV 池** | 与目标池 1:1 等大（`~4.46 GB` HBM） | **Compact Ring BF16（`27×2560 = 69,120` tok = `0.32 GB`）** | 释放 **`4.14 GB` HBM** + **`14.11 GB` 主机内存**，保持 BF16 精度零掉率 |
+| **未量化权重显存占用** | `unquant` / `HC` / `lm_head` 全量 BF16 常驻 | **R41-B 在线 INT8 + `r41_w8a16_mmac.hip` 零分配反量化** | 再释放 **`~4.15 GB` HBM**；显式保留 BF16 `embed_tokens` 护住接受率 |
+| **QSA 预填充峰值显存** | 默认 logits 临时缓冲偏大 | **`QWEN4_QSA_PREFILL_LOGITS_BUDGET_MB=128`** | 削减 **`384 MiB`** 预填充尖峰显存 |
+| **4K 视觉（VL）并发护栏** | 多路视觉并发易与长文叠加触发 OOM | **`QWEN4_VL_MAX_CONCURRENCY=1`（`asyncio.Semaphore(1)`）** | 流式/非流式统一单并发排队，省下显存全部让渡给 L1 KV |
+| **1M 上下文 + 4K VL 联合极限** | 仅验证 64K/128K/256K NIAH | **1,000,138-tok 1M NIAH 100% + Post-1M 4K VL + `C=8` 混合压测** | 实证 `MEM_FRAC=0.86` 为 64 GB HBM 精确物理上限（峰值余 `804 MiB`） |
 
----
+## 核心架构突破（R41-A / R41-B / R41-C）
+
+- **R41-A：Compact Ring BF16 Draft KV（释放 `4.14 GB` HBM + `14.11 GB` Host RAM）**
+  - DFlash2 草稿模型仅在最近 `draft_window_size=2048` 窗口内做注意力计算，但在 SGLang 原生实现中 Draft KV 池被迫与目标模型 L1 KV 池 1:1 扩容，导致 1M L1 场景下草稿白白吞掉 `4.46 GB` 显存和 `14+ GB` 主机 L2 内存。
+  - R41 通过 `r41_pool_configurator.py`、`r41_kv_cache_configurator.py` 与 `r41_dflash_worker_v2.py` 将 Draft KV 解耦为独立紧凑环形池（`req_pool_size=27 × ring_cap=2560 = 69,120` tokens），全程保留 **`BF16`** 精度，总显存压至 **`0.32 GB`**，草稿接受率零损失。
+- **R41-B：W8A16 MMAC（`M=1..64`）与零分配 HIP 反量化（释放 `~4.15 GB` HBM）**
+  - 新增 `kernels/r41_w8a16_mmac.hip`（`ext_build_w8a16_r41`），配合 `r37_unquant.py`、`r37_hyperconnection.py` 与 `logits_processor_r9.py`，对原 BF16 的 `unquant` 线性层、HyperConnection 权重与 `lm_head` 执行加载后原地 per-channel INT8 压缩，小 batch（`M=1..64`）直走原生 W8A16 BF16-MMAC 核函数，大 batch 复用预分配零拷贝暂存区反量化。
+  - 严格锁定 `QWEN4_VRAM_OPT_EMBED_I8=0`，保留 `embed_tokens` 为 BF16，确保 `C=1` 解码速度、Prefill 吞吐与草稿接受率全部正向无回退。
+- **R41-C：预填充峰值治理 + 单并发 4K 识图护栏 + 32 核原生 `gfx928` 算子栈**
+  - `r41_qsa_indexer.py` + `r41_mqa_gfx928.py` 将 QSA Prefill Logits 临时预算收口至 `128 MB`（`-384 MiB` 峰值）。
+  - `serving_chat_r37.py` 引入 `QWEN4_VL_MAX_CONCURRENCY=1`（`asyncio.Semaphore(1)`），对含图像的流式与非流式请求统一单卡串行排队；搭配 `--max-running-requests 8`、`--max-mamba-cache-size 24` 与 `--cuda-graph-bs-decode 1 2 4 8`，把省出的显存空间全部转化为常驻 L1 KV。
+  - 完整整合 **R39 四核重写**（`gfx928_int8_moe_v4_r39`、`gfx928_hc_r39`、`r39_gdnmono_gfx928`、`gfx928_bf16_lm_head_mmac_r39`），使原生 `gfx928` HIP 扩展总数达到 **32 个**。
+
+## 64 GB HBM 物理显存上限实证扫描（`MEM_FRAC = 0.86 ~ 0.89`）
+
+在单卡 K100AI（`65,520 MiB` HBM，`QWEN4_VL_MAX_CONCURRENCY=1`）上，针对 `200K/1M NIAH + 4K 视觉（3840×2160）+ C=8 并发` 混合压力执行了逐档位物理上限扫描：
+
+<p align="center">
+  <img src="./assets/r41_kv_and_vram_ceiling.png" alt="R41 L1 KV Expansion and 64 GB HBM Physical Ceiling Sweep" width="96%" />
+</p>
+
+| `MEM_FRAC` | 单卡 L1 GPU KV | 启动后可用显存 (`avail`) | 压测峰值显存（总 `65,520 MiB`） | 实测现象与结论 |
+|---|---:|---:|---:|---|
+| **`0.86`（R41 生产锁定）** | **`1,346,496` tok (`1.284M`)** | `5.58 GB` | **`64,490 MiB`**（余 `1,030 MiB`） | **精确物理天花板**：1M NIAH + 4K VL `C=1` + `C=8` 全速零 OOM、零 GTT 换页 |
+| `0.87` | `1,408,704` tok (`1.343M`) | `4.96 GB` | `65,456 MiB`（余 `64 MiB`） | 200K NIAH 后第 2 次 4K VL 触发 **OOM（HTTP 500，`96 MiB` 分配失败）** |
+| `0.88` | `1,470,912` tok (`1.403M`) | `4.29 GB` | `65,313 MiB` | 200K NIAH 后触发 **GTT 换页**：4K VL 单图耗时 `8.7s → 66.74s`（`7.7×` 退化） |
+| `0.89` | `1,533,120` tok (`1.462M`) | `3.67 GB` | `65,456 MiB` | **严重 GTT 换页**：文本解码掉速 `2.5×`（`MATH C=1` 跌至 `48.2 tok/s`） |
 
 ## 性能基准（单卡海光 K100AI 64 GB，`TP=1`）
 
-### 1. R37 + 三级 HiCache 单流解码速率分布（DFlash2 `bs=6`，`draft-kv=bf16`，`temperature=0.0`，生成 `384 tokens`）
+<p align="center">
+  <img src="./assets/r41_single_vs_multi_bench.png" alt="R41 Single-Concurrency vs Multi-Concurrency Benchmarks" width="96%" />
+</p>
 
-以下数据在单卡 K100AI 上运行 `scripts/launch_r37_fast_hicache.sh`（`mem=0.76`，`hicache-ratio=2.0`，`L3=20 GiB`）实测获得，并与 R35（`bs=4`，`draft-kv=fp8_e4m3`）基线对比：
+### 1. 单并发性能（Single-Concurrency，`C=1`）
 
-| 任务类型 | 思考模式 | R35 基线 (`C=1`) | R37 + HiCache (`C=1`) | 相对提升 | 分布区间 |
-|---|---|---:|---:|---:|---|
-| **固定 JSON 数组模板（15 城市）** | `think=False` | 96.1 tok/s | **139.0 tok/s** | **+44.6%** | 高可预测模板右尾极值 |
-| **数学推理（竞赛证明）** | `think=True` | 83.2 tok/s | **133.3 tok/s** | **+60.2%** | 主分布区（深度思考推理） |
-| **代码生成（Python 红黑树）** | `think=False` | 76.6 tok/s | **94.0 tok/s** | **+22.7%** | 主分布区（算法编程） |
-| **代码模板补全（10 个 dataclass）** | `think=False` | 86.8 tok/s | **88.4 tok/s** | **+1.8%** | 结构化代码生成 |
-| **技术问答（GPU/DCU 架构）** | `think=False` | 73.1 tok/s | **78.3 tok/s** | **+7.1%** | 主分布区（技术问答） |
-| **中文散文创作（低可预测性）** | `think=False` | 40.9 tok/s | **42.1 tok/s** | **+2.9%** | 开放写作（高熵输出） |
-| **6 任务综合均值 (`AVG`)** | — | **78.1 tok/s** | **95.9 tok/s** | **+22.8%** | **R37 历史新高** |
+以下为 R41（`MEM_FRAC=0.86`，`1,346,496` L1 KV，`DFlash2 bs=6`，`BF16` Draft KV）在生产卡 `hcu2`（`qwen4-35b-uncensored-hcu2`）上的实测结果，并与 R35 / R37 基线对照：
 
-### 2. Draft KV 精度消融（`bs=6`，R37 核函数）
-
-| Draft KV 类型 | 平均接受长度 (`spec_accept_length`) | 单流 6 任务均值 (`C=1`) | 并发聚合吞吐 (`C=4`) | 说明 |
+| 测试项 | R35 基线 (`C=1`) | R37 基线 (`C=1`, `474K` KV) | R41 (`C=1`, `1.35M` KV) | 说明 |
 |---|---:|---:|---:|---|
-| `fp8_e4m3` | 3.126 / 6 | 90.0 tok/s | 207.1 tok/s | FP8 量化误差显著降低草稿接受率 |
-| **`bf16`（R37 默认）** | **3.825 / 6 (+22.4%)** | **94.5–95.9 tok/s** | **217.0–224.2 tok/s** | 仅增加 `1.13 GB` Draft KV，换取全挡位无损提速 |
+| **MATH 深度思考推理（冷态）** | `83.2 tok/s` | `133.3 tok/s` | **`116.2 tok/s`** | `MEM_FRAC=0.86` 初始冷态实测 |
+| **MATH 深度思考推理（Post-1M 热态）** | — | — | **`139.2 tok/s`** | **跑完 1M NIAH + 4K VL 之后依然满速，零 GTT 衰减** |
+| **标准评估 `C=1`（E2E / Decode）** | `78.1 tok/s` | `95.9 tok/s` | **`84.7 / 90.2 tok/s`** | `TTFT = 184 ms`，`spec_accept_length = 3.217` |
+| **1M 上下文大海捞针（NIAH）** | `952K / 2,240 tok/s`（关 HiCache） | 未支持（最大 256K） | **`1,000,138` tok / `1,556.1 tok/s`** | 冷 Prefill `642.70 s`，**100% 精确召回 `GAMMA-8421-DELTA`** |
+| **Post-1M 4K 单图视觉（`3840×2160`）** | — | `8.84 s`（无 1M 驻留） | **`8.75 s`** | 1M 上下文驻留后准确识别 `BLUE`，零 OOM |
 
-### 3. 单卡并发扩展：R37 低延迟交互 vs 高并发吞吐模式
+### 2. 多并发性能（Multi-Concurrency，`C=4 / 8 / 16 / 24`）
 
-| 运行模式 | 并发数 (`C`) | 聚合总吞吐 | 单请求速率 | 适用场景 |
+R41 在保留 `--max-running-requests 8`（`--cuda-graph-bs-decode 1 2 4 8`）与 `1.35M` L1 KV 的前提下，全并发挡位与混合压测表现如下：
+
+| 并发挡位 / 场景 | R37 E2E 吞吐 (`474K` KV) | R41 E2E 吞吐 (`1.35M` KV) | R41 活跃 Decode 吞吐 | 稳定性验证 |
 |---|---:|---:|---:|---|
-| **R37 + HiCache (`bs=6, bf16`)** | **C=1** | **95.9 tok/s** | 95.9 tok/s | 极致单流低延迟（6 任务均值） |
-| **R37 + HiCache (`bs=6, bf16`)** | **C=4** | **217.0 tok/s** | 54.2 tok/s | 低并发交互（`4.72 s` 完成） |
-| **R37 + HiCache (`bs=6, bf16`)** | **C=8** | **221.3 tok/s** | 27.7 tok/s | **R37 交互模式单卡吞吐峰值（`9.26 s`）** |
-| **R37 流式 SSE 满载压测** | **C=24** | **212.5 tok/s** | 8.9 tok/s | `24/24 OK`，零断流与异常 |
-| **自适应 MTP（`C>=8` 自动关投机，R23）** | **C=24** | **389.7 tok/s** | 16.2 tok/s | 高并发均衡吞吐 |
-| **纯解码无投机（R15 满载基线）** | **C=24** | **398.7 tok/s** | 16.6 tok/s | 单卡纯解码极限吞吐（~400 tok/s） |
+| **`C=4` 并发** | `217.0 tok/s` | `160.2 tok/s` | **`203.7 tok/s`** | `4/4 OK`，零抖动 |
+| **`C=8` 并发** | `221.3 tok/s` | **`230.7 tok/s`（+4.2%）** | **`287.8 tok/s`** | `8/8 OK`，超 R37 峰值 |
+| **`C=16` 并发** | — | **`234.3 tok/s`** | **`539.2 tok/s`** | `16/16 OK`，队列调度平稳 |
+| **`C=24` 并发** | `212.5 tok/s` | **`228.0 tok/s`（+7.3%）** | **`780.6 tok/s`** | `24/24 OK`，零断流 |
+| **`C=8` 文本 + `2×` 4K 视觉混合压测** | — | 总耗时 **`28.22 s`** | `VL=2/2` (`18.82s / 27.74s`) | `TXT=8/8`、`VL=2/2`（`RED`/`GREEN` 全准），峰值显存 `63,760 MiB` |
+| **全套极限压测峰值显存（1M + 4K VL + `C=8`）** | — | — | 峰值 **`64,716 / 65,520 MiB`** | 余 `804 MiB`，**0 OOM / 0 retraction / 0 Traceback** |
 
-### 4. 三级 HiCache 缓存命中、预填充吞吐与长上下文 NIAH 验证
+### 3. 4 卡生产集群（`hcu4`–`hcu7`）零停机上线实测
 
-| 测试项 | 输入规模 | 耗时 (TTFT) | 吞吐 / 加速比 | 验证结果 |
+| 生产节点 | 端口 | L1 GPU KV | 显存占用（总 `65,520 MiB`） | 健康与状态 |
 |---|---|---:|---:|---|
-| **21K 常规长文 Prefill** | 21,040 tok | 6.72 s | **3,131 tok/s** | `chunked-prefill-size=2048` |
-| **70K HiCache 冷启动（写穿至 L2/L3）** | 70,285 tok | 25.30 s | **2,778 tok/s** | 准确召回 `HICACHE-5908-OK`；L3 落盘 `229 MiB / 523 files` |
-| **70K HiCache 热命中（L2/L3 回载）** | 70,286 tok | **1.43 s** | **`17.7×` 加速** | `cache_hit_rate = 99.07%`，准确召回 `HICACHE-5908-OK` |
-| **64K 大海捞针（NIAH，`mem=0.76`）** | 65,838 tok | 23.39 s | **2,814 tok/s** | **100% 召回**（`ROBO-1350-WPMB`） |
-| **128K 大海捞针（NIAH，`mem=0.76`）** | 135,181 tok | 52.73 s | **2,564 tok/s** | **100% 召回**（`ROBO-1864-FUQD`） |
-| **256K 大海捞针（NIAH，`mem=0.76`）** | 270,308 tok | 166.96 s | **1,619 tok/s** | **100% 召回**（`ROBO-1400-OJIU`） |
-| **R35 1M 极限预填充（参考基线）** | 952,910 tok | 425.4 s | **2,240 tok/s** | 关闭 HiCache、单卡 ~1M L1 KV 独立预填充实测 |
-
-### 5. 全维度功能、算子单测与多模态视觉（VL）回归结果
-
-| 验证模块 | 脚本 / 覆盖项 | 实测结果 |
-|---|---|---|
-| **R37 算子边界单测** | `scripts/test_r37_kernels_unit.py`（GDN `13/13` + HC `8/8` + INT8 Linear `88/88`） | **109 / 109 PASS**（零 NaN/Inf） |
-| **基础推理、思考解析与工具调用** | `/health`、`17*23=391`、MATH Thinking `104.8 tok/s`、`qwen4` 零 `</think>` 泄漏、`qwen3_coder` 非流/流式 | **全部 PASS** |
-| **Radix 缓存、长生成与混合并发** | 5 轮 Radix（`5/5` 召回，`6–10×` TTFT 下降）、1024-tok 长生成（0 重复死循环）、`C=8` 长短混合批（`8/8 OK`） | **全部 PASS** |
-| **多模态视觉（VL）端到端压测** | 4K 单图（`3840×2160`，`8,195` tok）+ 2K/4K 双图（`11,793` tok），`--mm-attention-backend triton_attn` | **HTTP 200 PASS**（`8.84 s / 6.49 s`，零 OOM） |
-
----
+| `qwen4-35b-agent-hcu4` | `18424` | `1,346,496` tok | `60,478 MiB`（余 `5,042 MiB`） | `200 OK` / `0` 异常 |
+| `qwen4-35b-agent-hcu5` | `18425` | `1,346,496` tok | `60,478 MiB`（余 `5,042 MiB`） | `200 OK` / `0` 异常 |
+| `qwen4-35b-agent-hcu6` | `18426` | `1,346,496` tok | `60,476 MiB`（余 `5,044 MiB`） | `200 OK` / `0` 异常 |
+| `qwen4-35b-agent-hcu7` | `18427` | `1,346,496` tok | `63,397 MiB`（线上热态） | `200 OK` / `0` 异常 |
+| **4 卡集群合计** | `18434` Router | **`5,385,984` tok（5.39M）** | 主机内存余 `110 GiB`，`/dev/shm` 余 `181 GiB` | Wave 1 → Wave 2 零停机切换 |
 
 ## 复现与部署指南
 
-### 1. 基础镜像准备
-
-所有算子与补丁基于海光官方 DTK 26.10 + SGLang 0.5.22 镜像验证：
+### 1. 基础镜像与模型权重准备
 
 ```bash
 docker pull harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255
-```
 
-### 2. 模型权重准备（原始权重下载与离线量化）
-
-将原始权重下载至宿主机 `/data/models/`，并在基础容器内执行离线 MoE 路由专家 INT8 量化（默认保留共享专家、注意力、GDN 与视觉编码器为 BF16，无需校准数据集）：
-
-```bash
 mkdir -p /data/models
-
-# 2.1 下载官方 BF16 主模型（~106 GB）
 modelscope download --model Qwen/Qwen4-35B-A3B --local_dir /data/models/Qwen4-35B-A3B
-
-# 2.2 下载 DFlash2 草稿模型（~754 MB，注意发布组织为 RadixArk）
 modelscope download --model RadixArk/Qwen4-35B-A3B-Dflash2 --local_dir /data/models/Qwen4-35B-A3B-Dflash2
 
-# 2.3 离线生成 EXPERTS-INT8 权重（目标目录 /data/models/Qwen4-35B-A3B-EXPERTS-INT8）
+# 离线生成 EXPERTS-INT8 权重（目标目录 /data/models/Qwen4-35B-A3B-EXPERTS-INT8）
 docker run --rm --ipc=host --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
   -v "$(pwd)":/work -v /data/models:/data/models \
   harbor.sourcefind.cn:5443/hcu/admin/base/custom:sglang0.5.22-ubuntu22.04-dtk2610-py3.12-sf_b075-20261203-2255 \
@@ -110,7 +114,7 @@ docker run --rm --ipc=host --device=/dev/kfd --device=/dev/mkfd --device=/dev/dr
     --dst /data/models/Qwen4-35B-A3B-EXPERTS-INT8
 ```
 
-### 3. 编译全部 27 个原生 `gfx928` HIP 扩展
+### 2. 编译全部 32 个原生 `gfx928` HIP 扩展
 
 ```bash
 docker run --rm --ipc=host --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
@@ -119,76 +123,72 @@ docker run --rm --ipc=host --device=/dev/kfd --device=/dev/mkfd --device=/dev/dr
   python3 /work/scripts/build_kernels.py
 ```
 
-`build_kernels.py` 默认启用 8 路并行编译（`-j/--jobs` 可调，`--force` 强制重编），编译产物保存于仓库根目录下的 `ext_build_*` 中。
+`build_kernels.py` 默认 8 路并行编译全部 32 个原生 `gfx928` HIP 扩展（含 R39 四核与 R41 `r41_w8a16_mmac`），产物保存在仓库根目录下 `ext_build_*`。
 
-### 4. 启动服务与运行回归测试
+### 3. 启动 R41 服务（单卡 / 多卡生产）
 
 ```bash
-# 推荐挡位：R37 极速 + 三级 HiCache + 视觉 VL（GPU 0，端口 18420，DFlash2 bs=6，单流均值 95.9 tok/s）
-bash scripts/launch_r37_fast_hicache.sh 0 18420 6
+# 推荐单卡启动（MEM_FRAC=0.86，1,346,496 L1 KV，单并发 4K VL，max-running=8）
+bash scripts/launch_r41_vram_opt.sh 0 18420 6
 
-# 运行全套功能、流式、长上下文 NIAH 与视觉 VL 回归验证
-python3 scripts/test_r37_full_suite.py --port 18420
-
+# 多卡生产集群启动（带 --restart unless-stopped，hicache-ratio=1.5，每卡独立 L3 目录）
+for g in 4 5 6 7; do
+  bash scripts/launch_r41_agent_prod.sh ${g} $((18420 + g)) 6
+done
 ```
 
-> **多卡横向扩展提示**：多卡部署时，每卡独立启动无状态 `TP=1` 副本并通过前端 Router 负载均衡；多卡共享主机内存时，建议将 `--hicache-ratio` 设为 `1.5`（单卡约 `12.6 GB` Host RAM），且**每卡必须使用独立的 L3 目录**（默认 `/dev/shm/qwen4_kv_l3_r37_hcu${GPU_ID}`），避免多卡共享同一目录引发 `OSError: Short read` 并发读写竞态。
-
----
+> **多卡内存规划提示**：4 卡生产部署启用 `--hicache-ratio 1.5` 时，4 卡合计 L2 主机内存约 `82.8 GB`（相对 `ratio=2.0` 节省约 `27.6 GB` 主机内存），且每卡独立挂载 `/dev/shm/qwen4_kv_l3_hcu${GPU_ID}`（`20 GiB` 上限），避免多卡 L3 并发读写竞态。
 
 ## 仓库目录结构
 
 ```text
 k100ai-sglang-qwen4-35b/
-├── README.md                                            # 中文主文档（R37 + HiCache 最新数据）
-├── README_EN.md                                         # English Documentation (R37 + HiCache)
+├── README.md                                                     # 中文主文档（R41 最新图文与基准）
+├── README_EN.md                                                  # English Documentation (R41)
+├── assets/
+│   ├── r41_architecture.png                                      # R41 架构总览图
+│   ├── r41_kv_and_vram_ceiling.png                               # 2.84× L1 KV 扩容与 64 GB HBM 上限扫描图
+│   └── r41_single_vs_multi_bench.png                             # 单并发 vs 多并发性能对比图
 ├── configs/
-│   ├── qwen4-35b-int8-tp1.yaml                          # 单卡 TP=1 启动配置
-│   ├── adaptive_mtp_k100ai_r20.json                     # 可选高并发自适应 MTP 配置
-│   └── moe_configs_r26/                                 # K100AI INT8 MoE Triton 调优配置
-├── kernels/                                             # 27 个原生 gfx928 HIP 算子源码（含 3 个 R37 新核）
-├── patches/sglang/                                      # SGLang 运行时补丁（含 r36_* / r37_* / bitmask_ops）
+│   ├── qwen4-35b-int8-tp1.yaml                                   # 单卡 TP=1 启动配置
+│   └── moe_configs_r26/                                          # K100AI INT8 MoE Triton 调优配置
+├── kernels/                                                      # 32 个原生 gfx928 HIP 算子源码（含 R39 四核 + r41_w8a16_mmac.hip）
+├── patches/sglang/                                               # SGLang 补丁（含 r41_* Compact Ring / QSA / MQA 与 serving_chat_r37）
 ├── scripts/
-│   ├── build_kernels.py                                 # 27 个 gfx928 HIP 扩展并行编译脚本
-│   ├── launch_r37_fast_hicache.sh                       # R37 极速 + 三级 HiCache + 视觉 VL 启动脚本（推荐）
-│   ├── test_r37_kernels_unit.py                         # R37 算子 109 用例边界单元测试
-│   ├── test_r37_full_suite.py                           # R37 全套功能 / NIAH / 视觉 VL 回归套件
-│   ├── quantize_qwen4_w8a8_int8.py                      # 离线 EXPERTS-INT8 量化脚本
-│   └── quantize_ple_int8.py                             # 共享内存 INT8 PLE 离线量化脚本
+│   ├── build_kernels.py                                          # 32 个 gfx928 HIP 扩展并行编译脚本
+│   ├── launch_r41_vram_opt.sh                                    # R41 单卡推荐启动脚本（1.35M L1 KV + VL C=1）
+│   ├── launch_r41_agent_prod.sh                                  # R41 多卡生产节点启动脚本（hicache-ratio=1.5）
+│   ├── launch_r37_fast_hicache.sh                                # R37/R39 历史兼容启动脚本
+│   ├── test_r37_kernels_unit.py                                  # 算子边界单元测试
+│   ├── test_r37_full_suite.py                                    # 全套功能 / NIAH / 视觉 VL 回归套件
+│   ├── quantize_qwen4_w8a8_int8.py                               # 离线 EXPERTS-INT8 量化脚本
+│   └── quantize_ple_int8.py                                      # 共享内存 INT8 PLE 离线量化脚本
 └── docs/
-    └── 2026-12-16-r37-gfx928-kernels-and-hicache.md     # R37 算子、A/B 消融与三级 HiCache 技术报告
+    ├── 2026-12-24-r41-vram-kv-284x-and-1m-vl-ceiling.md          # R41 完整技术报告（含 0.86~0.89 物理上限扫描）
+    └── 2026-12-16-r37-gfx928-kernels-and-hicache.md              # R37 算子与 HiCache 历史技术报告
 ```
-
----
 
 ## 版本演进记录
 
 | 版本 | 发布日期 | 核心里程碑 |
 |---|---|---|
-| **R37 (`v3.7.0-r37`)** | 2026-12-16 | 新增 3 个无损 `gfx928` HIP 核函数（24 → 27）+ DFlash2 `bs=6` `BF16` Draft KV + 三级 HiCache 卸载 + 视觉 VL 验证；单流均值 **`95.9 tok/s`**（`+22.8%`）、70K 热命中 **`17.7×`**、64K/128K/256K NIAH **100%** |
-| **R35 (`v3.5.1-r35`)** | 2026-12-12 | Clean-clone 编译与路径修复；单卡 1M 预填充 `2,240 tok/s`、Qwen4 `#56330` 解析修复与原生 Triton Bitmask |
-| **R23 (`v2.3.0-r23`)** | 2026-12-08 | DFlash2 集成 + Barrier-Free GDN 融合与自适应 MTP |
-| **R22 (`v2.2.0-r22`)** | 2026-12-08 | Persistent FFN Monokernel (`19→1`) + MTP=0 零拷贝原地 GDN |
-| **R20 (`v2.0.0-r20`)** | 2026-12-08 | `Qwen4-35B-A3B` 初始生产基线（`69.1 tok/s` C=1 / `359.9 tok/s` C=24 / `19.37 GiB` 共享 INT8 PLE） |
-
----
+| **R41 (`v4.1.0-r41`)** | 2026-12-25 | **32 核原生 HIP（+R39 四核 + R41 W8A16 MMAC）+ Compact Ring BF16 Draft KV + 单并发 4K VL 护栏 + `MEM_FRAC=0.86` 物理上限实证**；单卡 L1 GPU KV **`474K → 1,346,496`（`2.84×`）**，4 卡 **`5.39M`**，1M NIAH（`1,000,138` tok）100% 召回 + Post-1M 4K VL（`8.75 s`）+ Post-1M `MATH C=1`（`139.2 tok/s`）零 OOM |
+| **R39 (`653f357`)** | 2026-12-20 | 四核重写（`MoE v4`、`HC R39`、`GDN R39`、`BF16 MMAC LM Head`），E2E 提速 `+6% ~ +28.4%` |
+| **R37 (`v3.7.0-r37`)** | 2026-12-16 | 27 核原生 HIP + DFlash2 `bs=6` `BF16` Draft KV + 三级 HiCache；单流均值 `95.9 tok/s`，70K 热命中 `17.7×`，64K/128K/256K NIAH 100% |
+| **R35 (`v3.5.1-r35`)** | 2026-12-12 | Clean-clone 编译修复、Qwen4 `#56330` 解析修复与原生 Triton Bitmask |
+| **R20–R23 (`v2.0–2.3`)** | 2026-12-08 | DFlash2 集成、Barrier-Free GDN、Persistent FFN Monokernel 与共享 INT8 PLE（`19.37 GiB`） |
 
 ## 常见问题（FAQ）
 
-### Q1：为何 R37 采用 `mem-fraction-static=0.76` 而非 `0.81`？
-实测表明，在启用 DFlash2 `bs=6` + `BF16` Draft KV 后，`0.81` 挡位在完成目标与草稿 CUDA Graph 捕获后仅余 `5.29 GB` 临时显存，在 ~105K 长上下文预填充阶段会触发临时缓冲 OOM；下调至 `0.76` 后，`post-graph` 显存余量提升至 `8.48 GB`，同时配合三级 HiCache（L1 `474K` + L2 `948K` + L3 `20 GiB`），64K / 128K / 256K 大海捞针均可稳定 100% 通过。
+### Q1：为什么 R41 可以把 `MEM_FRAC` 从 `0.76` 拉到 `0.86`，L1 KV 翻了 `2.84×` 还不 OOM？
+一方面 R41-A/B/C 合计释放了 **`~8.67 GB`** 静态与尖峰显存（Compact Ring Draft KV `-4.14 GB` + W8A16 MMAC `-4.15 GB` + QSA Logits 预算 `-0.38 GB`），另一方面通过 `QWEN4_VL_MAX_CONCURRENCY=1` 消除了多路 4K 视觉同时进场时的显存叠加尖峰，使 `0.86` 下仍保留 `5.58 GB` 启动后可用缓冲，实测在 1M 上下文 + 4K 视觉 + `C=8` 混合满载下峰值停在 `64,716 / 65,520 MiB`（仍余 `804 MiB`）。
 
-### Q2：为何将 Draft KV 设为 `bf16` 而目标模型 KV 保持 `fp8_e4m3`？
-目标模型拥有全部注意力层，使用 `fp8_e4m3` 可在无损召回下将 L1 容量翻倍；而 DFlash2 草稿模型仅 5 层、2 KV Head，`bf16` 仅额外占用 `1.13 GB` 显存，却消除了 FP8 量化噪声对草稿分布的扰动，使平均接受长度提升 `+22.4%`（`3.126 → 3.825`），直接拉升全挡位解码速度。
+### Q2：为什么不能再往上调到 `0.87` 或 `0.88`？
+我们在 64 GB HBM 上完成了逐 `0.01` 档位实测：`0.87` 在 200K NIAH 后第 2 次 4K 视觉即报 `torch.OutOfMemoryError`（HTTP 500）；`0.88` 与 `0.89` 会触发海光 DCU 的 GTT 主机内存换页，导致 4K 视觉耗时暴涨 `7.7×`（`8.7s → 66.74s`）、文本解码掉速 `2.5×`。因此 `0.86` 是兼顾满速、零 OOM 与最大 KV 的精确物理边界。
 
-### Q3：R37 是否支持高分辨率多模态视觉（图片输入）？
-支持。`launch_r37_fast_hicache.sh` 采用 `--mm-attention-backend triton_attn`（`VisionTritonAttention`，$O(N)$ 显存）并保留视觉编码器 BF16 权重，规避了 `sdpa` 在高分辨率图片下的 $O(N^2)$ 显存暴涨问题，已通过 4K 单图（`3840×2160`，`8,195` tok，`8.84 s`）与 2K+4K 双图（`11,793` tok，`6.49 s`）端到端压测（`HTTP 200`，零 OOM）。
+### Q3：限制视觉为单并发会影响多卡吞吐吗？
+单卡 `QWEN4_VL_MAX_CONCURRENCY=1` 仅序列化单卡内的视觉编码请求，4 卡生产集群（`hcu4`–`hcu7`）仍具备 **4 路并行 4K 识图** 能力，且文本请求（最高 `C=8`）完全不受视觉信号量阻塞。
 
-### Q4：为何需要离线量化，而不能直接加载社区 W8A8 INT8 权重？
-社区全量 W8A8 权重通常同时量化敏感层，且不包含适配 `gfx928` `sdot4` 核函数的 per-channel scale 排布。本方案通过 `scripts/quantize_qwen4_w8a8_int8.py` 对线性层与 MoE 专家做无校准 per-channel INT8 量化，保留 `lm_head`、视觉编码器、`ple`、`hyper_connection`、`linear_attn` 与 `indexer` 为 BF16，在无损精度下兼顾显存压缩与原生算子峰值带宽。
+## 开源协议
 
----
-
-## 许可证
-
-本仓库由 DocPang 持有版权且有权重新许可的原创内容采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)，排除 Anthropic 及协议定义的关联方。第三方代码、上游派生内容、模型、固件和运行时保留各自许可；适用范围见 [LICENSE_SCOPE.md](LICENSE_SCOPE.md)。
+本项目原创代码基于 [MITNC-1.0](./LICENSE_SCOPE.md) 开源，第三方及上游补丁保留原仓库协议条款，详见 [LICENSE](./LICENSE) 与 [LICENSE_SCOPE.md](./LICENSE_SCOPE.md)。

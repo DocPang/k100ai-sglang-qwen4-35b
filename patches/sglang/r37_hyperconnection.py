@@ -427,26 +427,48 @@ class GatedResidual(HyperConnectionBase):
             _GFX928_HC is not None
             and hyper_input_normed.is_cuda
             and hyper_input_normed.dtype == torch.bfloat16
-            and self.input_mix_weight_down.weight.dtype == torch.bfloat16
-            and self.input_mix_weight_up.weight.dtype == torch.bfloat16
+            and self.input_mix_weight_down.weight.dtype in (torch.bfloat16, torch.int8)
+            and self.input_mix_weight_up.weight.dtype in (torch.bfloat16, torch.int8)
             and self.hc_count == 4
             and self.hidden_size == 2048
             and self.input_mix_weight_down.weight.shape == (256, 8192)
             and hyper_input_normed.shape[0] >= 1
         ):
             _hin = hyper_input_normed.contiguous()
+            if (
+                os.environ.get("QWEN4_VRAM_OPT_HC_I8", "1") == "1"
+                and self.input_mix_weight_down.weight.dtype == torch.bfloat16
+                and self.input_mix_weight_up.weight.dtype == torch.bfloat16
+                and not torch.cuda.is_current_stream_capturing()
+            ):
+                for _sub in (self.input_mix_weight_down, self.input_mix_weight_up):
+                    _w = _sub.weight.data
+                    _s = (_w.float().abs().amax(dim=1).clamp(min=1e-8) / 127.0).contiguous()
+                    _q = torch.round(_w.float() / _s[:, None]).clamp(-127, 127).to(torch.int8).contiguous()
+                    _sub.weight = torch.nn.Parameter(_q, requires_grad=False)
+                    _sub.weight_scale = torch.nn.Parameter(_s, requires_grad=False)
+                    del _w
+            _hc_i8 = (self.input_mix_weight_down.weight.dtype == torch.int8 and self.input_mix_weight_up.weight.dtype == torch.int8)
             if (_GFX928_HC_R39 is not None or _GFX928_HC_SW16 is not None) and _hin.shape[0] <= 8:
-                _wu = self.input_mix_weight_up.weight.data
-                _k16 = _wu.data_ptr()
-                _p16 = _hc_sw16_cache.get(_k16)
-                if _p16 is None and not torch.cuda.is_current_stream_capturing():
-                    _wd = self.input_mix_weight_down.weight.data
-                    _wd_s = (_wd.float().abs().amax(dim=1).clamp(min=1e-8) / 127.0).contiguous()
-                    _wd_q = torch.round(_wd.float() / _wd_s[:, None]).clamp(-127, 127).to(torch.int8).contiguous()
-                    _s16 = (_wu.float().abs().amax(dim=1).clamp(min=1e-8) / 127.0).contiguous()
-                    _q16 = torch.round(_wu.float() / _s16[:, None]).clamp(-127, 127).to(torch.int8).contiguous()
-                    _p16 = (_wd_q, _wd_s, _q16, _s16)
-                    _hc_sw16_cache[_k16] = _p16
+                if _hc_i8:
+                    _p16 = (
+                        self.input_mix_weight_down.weight.data,
+                        self.input_mix_weight_down.weight_scale.data,
+                        self.input_mix_weight_up.weight.data,
+                        self.input_mix_weight_up.weight_scale.data,
+                    )
+                else:
+                    _wu = self.input_mix_weight_up.weight.data
+                    _k16 = _wu.data_ptr()
+                    _p16 = _hc_sw16_cache.get(_k16)
+                    if _p16 is None and not torch.cuda.is_current_stream_capturing():
+                        _wd = self.input_mix_weight_down.weight.data
+                        _wd_s = (_wd.float().abs().amax(dim=1).clamp(min=1e-8) / 127.0).contiguous()
+                        _wd_q = torch.round(_wd.float() / _wd_s[:, None]).clamp(-127, 127).to(torch.int8).contiguous()
+                        _s16 = (_wu.float().abs().amax(dim=1).clamp(min=1e-8) / 127.0).contiguous()
+                        _q16 = torch.round(_wu.float() / _s16[:, None]).clamp(-127, 127).to(torch.int8).contiguous()
+                        _p16 = (_wd_q, _wd_s, _q16, _s16)
+                        _hc_sw16_cache[_k16] = _p16
                 if _p16 is not None:
                     if _GFX928_HC_R39 is not None:
                         mixed_input = _GFX928_HC_R39.hc_mix_sw16_r39(
@@ -462,9 +484,9 @@ class GatedResidual(HyperConnectionBase):
                     mixed_input = _GFX928_HC.hc_mix(
                         _hin,
                         self.input_mix_weight_down.weight.data.contiguous(),
-                        _wu.contiguous(),
+                        self.input_mix_weight_up.weight.data.contiguous(),
                     )
-            elif _hin.shape[0] <= 4:
+            elif _hin.shape[0] <= 4 and not _hc_i8:
                 mixed_input = _GFX928_HC.hc_mix(
                     _hin,
                     self.input_mix_weight_down.weight.data.contiguous(),
@@ -476,27 +498,51 @@ class GatedResidual(HyperConnectionBase):
                 _key = (_wd.data_ptr(), _wu.data_ptr())
                 _pack = _hc_w16_cache.get(_key)
                 if _pack is None:
-                    def _qp(w):
-                        am = w.float().abs().amax(dim=1).clamp(min=1e-8)
-                        s = (am / 127.0).contiguous()
-                        q = torch.clamp(torch.round(w.float() / s[:, None]), -127, 127).to(torch.int8).contiguous()
-                        return _GFX928_HC_W16.pack_w8_k64(q), s
-                    _pack = (*_qp(_wd), *_qp(_wu))
+                    if _hc_i8:
+                        _pack = (
+                            _GFX928_HC_W16.pack_w8_k64(_wd.contiguous()),
+                            self.input_mix_weight_down.weight_scale.data.contiguous(),
+                            _GFX928_HC_W16.pack_w8_k64(_wu.contiguous()),
+                            self.input_mix_weight_up.weight_scale.data.contiguous(),
+                        )
+                    else:
+                        def _qp(w):
+                            am = w.float().abs().amax(dim=1).clamp(min=1e-8)
+                            s = (am / 127.0).contiguous()
+                            q = torch.clamp(torch.round(w.float() / s[:, None]), -127, 127).to(torch.int8).contiguous()
+                            return _GFX928_HC_W16.pack_w8_k64(q), s
+                        _pack = (*_qp(_wd), *_qp(_wu))
                     _hc_w16_cache[_key] = _pack
                 if _GFX928_HC_R39 is not None:
                     mixed_input = _GFX928_HC_R39.hc_mix_w8a16_r39(_hin, _pack[0], _pack[1], _pack[2], _pack[3])
                 else:
                     mixed_input = _GFX928_HC_W16.hc_mix_w8a16(_hin, _pack[0], _pack[1], _pack[2], _pack[3])
             elif _GFX928_HC_V2 is not None:
-                _m = _GFX928_HC_V2.hc_div4_silu_bf16(F.linear(_hin, self.input_mix_weight_down.weight.data))
-                _g = F.linear(_m, self.input_mix_weight_up.weight.data)
+                _wd_bf = (
+                    self.input_mix_weight_down.weight.data.to(torch.bfloat16) * self.input_mix_weight_down.weight_scale.data.to(torch.bfloat16)[:, None]
+                    if _hc_i8 else self.input_mix_weight_down.weight.data
+                )
+                _wu_bf = (
+                    self.input_mix_weight_up.weight.data.to(torch.bfloat16) * self.input_mix_weight_up.weight_scale.data.to(torch.bfloat16)[:, None]
+                    if _hc_i8 else self.input_mix_weight_up.weight.data
+                )
+                _m = _GFX928_HC_V2.hc_div4_silu_bf16(F.linear(_hin, _wd_bf))
+                _g = F.linear(_m, _wu_bf)
                 if _HAS_TRITON_R29 and _hin.shape[0] >= 32:
                     mixed_input = _r29_triton_hc_sigmoid_mul_mean4(_g, _hin)
                 else:
                     mixed_input = _GFX928_HC_V2.hc_sigmoid_mul_mean4(_g, _hin)
             else:
-                _m = F.silu(F.linear(_hin, self.input_mix_weight_down.weight.data) * 0.25)
-                _g = torch.sigmoid(F.linear(_m, self.input_mix_weight_up.weight.data))
+                _wd_bf = (
+                    self.input_mix_weight_down.weight.data.to(torch.bfloat16) * self.input_mix_weight_down.weight_scale.data.to(torch.bfloat16)[:, None]
+                    if _hc_i8 else self.input_mix_weight_down.weight.data
+                )
+                _wu_bf = (
+                    self.input_mix_weight_up.weight.data.to(torch.bfloat16) * self.input_mix_weight_up.weight_scale.data.to(torch.bfloat16)[:, None]
+                    if _hc_i8 else self.input_mix_weight_up.weight.data
+                )
+                _m = F.silu(F.linear(_hin, _wd_bf) * 0.25)
+                _g = torch.sigmoid(F.linear(_m, _wu_bf))
                 mixed_input = (_g * _hin).view(_hin.shape[0], 4, 2048).mean(dim=1)
         elif (
             self._jit_mix_ok

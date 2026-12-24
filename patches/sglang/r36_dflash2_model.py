@@ -117,8 +117,8 @@ def _project_candidate_logits(
         if (
             _mod is not None
             and hidden.ndim == 2
-            and 1 <= hidden.shape[0] <= 8
-            and weight.dtype == torch.bfloat16
+            and (1 <= hidden.shape[0] <= 64 or weight.dtype == torch.int8)
+            and weight.dtype in (torch.bfloat16, torch.int8)
             and weight.ndim == 2
             and weight.shape[1] == 2048
         ):
@@ -133,7 +133,33 @@ def _project_candidate_logits(
             if hasattr(lm_head, '_gfx928_i8_w'):
                 _w_i8 = lm_head._gfx928_i8_w[:num_org]
                 _w_s = lm_head._gfx928_i8_s[:num_org]
-                return _mod.forward(hidden.to(torch.bfloat16).contiguous(), _w_i8, _w_s)
+                _hc = hidden.to(torch.bfloat16).contiguous()
+                if _hc.shape[0] <= 64:
+                    return _mod.forward(_hc, _w_i8, _w_s)
+                return torch.cat([_mod.forward(_hc[i:i+48], _w_i8, _w_s) for i in range(0, _hc.shape[0], 48)], dim=0)
+        if (
+            hidden.ndim == 2
+            and 9 <= hidden.shape[0] <= 64
+            and weight.dtype == torch.bfloat16
+            and weight.ndim == 2
+            and weight.shape[1] == 2048
+            and (num_org % 64) == 0
+        ):
+            _lm39 = globals().get("_R40_BF16_LM_HEAD_MOD")
+            if _lm39 is None:
+                import importlib.util as _ilu_d39, os as _os_d39
+                _so_d39 = "/work/ext_build_bf16_lm_head_r39/gfx928_bf16_lm_head_mmac_r39.so"
+                if _os_d39.exists(_so_d39) if hasattr(_os_d39, "exists") else _os_d39.path.exists(_so_d39):
+                    _sp_d39 = _ilu_d39.spec_from_file_location("gfx928_bf16_lm_head_mmac_r39", _so_d39)
+                    _md_d39 = _ilu_d39.module_from_spec(_sp_d39)
+                    _sp_d39.loader.exec_module(_md_d39)
+                    globals()["_R40_BF16_LM_HEAD_MOD"] = _md_d39
+                    _lm39 = _md_d39
+                    print("[R40-DFLASH] Loaded BF16 MMAC draft lm_head (N=9..64)", flush=True)
+                else:
+                    globals()["_R40_BF16_LM_HEAD_MOD"] = False
+            if _lm39:
+                return _lm39.bf16_mmac_linear(hidden.to(torch.bfloat16).contiguous(), weight[:num_org].contiguous())
         return torch.matmul(hidden.to(weight.dtype), weight[:num_org].T)
     # A packed weight can't be row-sliced to the org vocab like the dense path,
     # and flashinfer's radix top-k rejects the crop view (non-contiguous), so
@@ -162,7 +188,7 @@ def candidate_topk(
     weight = getattr(lm_head, "weight", None)
     quant_method = getattr(lm_head, "quant_method", None)
     use_quant_head = should_apply_lm_head_quant_method(lm_head, quant_method)
-    if not use_quant_head and not is_dense_head_weight(weight):
+    if not use_quant_head and not is_dense_head_weight(weight) and not hasattr(lm_head, "_gfx928_i8_w"):
         raise RuntimeError(
             "DFlash candidate top-k requires a dense FP16/BF16/FP32 target lm_head "
             "or a supported lm_head.quant_method."

@@ -126,6 +126,21 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+import asyncio as _asyncio_vl
+import os as _os_vl
+_VL_MAX_CONC = int(_os_vl.environ.get("QWEN4_VL_MAX_CONCURRENCY", "0") or "0")
+_VL_SEM = None
+
+def _get_vl_sem(adapted_request):
+    global _VL_SEM
+    if _VL_MAX_CONC <= 0:
+        return None
+    if not (getattr(adapted_request, "image_data", None) or getattr(adapted_request, "video_data", None)):
+        return None
+    if _VL_SEM is None:
+        _VL_SEM = _asyncio_vl.Semaphore(_VL_MAX_CONC)
+    return _VL_SEM
+
 _MEDIA_CONTENT_PART_TYPES = frozenset({"image_url", "video_url", "audio_url"})
 _CHAT_TEMPLATE_CACHE_MAX_SIZE = 128
 
@@ -1963,9 +1978,12 @@ class OpenAIServingChat(OpenAIServingBase):
             return self.create_error_response(str(e))
 
         async def prepend_first_chunk():
-            yield first_chunk
-            async for chunk in generator:
-                yield chunk
+            try:
+                yield first_chunk
+                async for chunk in generator:
+                    yield chunk
+            finally:
+                await generator.aclose()
 
         return StreamingResponse(
             prepend_first_chunk(),
@@ -2010,6 +2028,9 @@ class OpenAIServingChat(OpenAIServingBase):
 
         stream_started = False
         error_aborted = False
+        _vl_sem = _get_vl_sem(adapted_request)
+        if _vl_sem is not None:
+            await _vl_sem.acquire()
         try:
             include_usage, continuous_usage_stats = should_include_usage(
                 request.stream_options,
@@ -2311,6 +2332,9 @@ class OpenAIServingChat(OpenAIServingBase):
                 raise
             error = self.create_streaming_error_response(str(e))
             yield f"data: {error}\n\n"
+        finally:
+            if _vl_sem is not None:
+                _vl_sem.release()
 
         yield "data: [DONE]\n\n"
 
@@ -2321,12 +2345,18 @@ class OpenAIServingChat(OpenAIServingBase):
         raw_request: Request,
     ) -> ChatCompletionResponse | ErrorResponse | ORJSONResponse:
         """Handle non-streaming chat completion request"""
+        _vl_sem = _get_vl_sem(adapted_request)
+        if _vl_sem is not None:
+            await _vl_sem.acquire()
         try:
             ret = await self.tokenizer_manager.generate_request(
                 adapted_request, raw_request
             ).__anext__()
         except ValueError as e:
             return self.create_error_response(str(e))
+        finally:
+            if _vl_sem is not None:
+                _vl_sem.release()
 
         if not isinstance(ret, list):
             ret = [ret]

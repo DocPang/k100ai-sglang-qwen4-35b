@@ -20,13 +20,22 @@ if os.environ.get("QWEN4_GFX928_BF16_GEMV", "0") == "1":
             _i8_cache = {}
             _GFX928_W8A16 = None
             _w8a16_cache = {}
-            _so_w16 = '/work/ext_build_w8a16_v3/gfx928_w8a16_mmac_v3.so'
+            _R41_DEQUANT_BUF = None
+            def _get_r41_dequant_buf(N, K, device):
+                global _R41_DEQUANT_BUF
+                need = N * K
+                if _R41_DEQUANT_BUF is None or _R41_DEQUANT_BUF.numel() < need or _R41_DEQUANT_BUF.device != device:
+                    _R41_DEQUANT_BUF = torch.empty(max(need, 12352 * 2048), dtype=torch.bfloat16, device=device)
+                return _R41_DEQUANT_BUF[:need].view(N, K)
+            _so_w16_r41 = '/work/ext_build_w8a16_r41/r41_w8a16_mmac.so'
+            _so_w16 = _so_w16_r41 if os.path.exists(_so_w16_r41) else '/work/ext_build_w8a16_v3/gfx928_w8a16_mmac_v3.so'
             if os.path.exists(_so_w16):
-                _sp_w16 = _ilu2.spec_from_file_location('gfx928_w8a16_mmac_v3', _so_w16)
+                _mod_name_w16 = 'r41_w8a16_mmac' if _so_w16 == _so_w16_r41 else 'gfx928_w8a16_mmac_v3'
+                _sp_w16 = _ilu2.spec_from_file_location(_mod_name_w16, _so_w16)
                 _md_w16 = _ilu2.module_from_spec(_sp_w16)
                 _sp_w16.loader.exec_module(_md_w16)
                 _GFX928_W8A16 = _md_w16
-                print('[R15] Loaded K64 int4 W8A16 BF16-MMAC kernel (gdn_qkvz 12288/12352 & qsa_qkv 9216)', flush=True)
+                print(f'[R41] Loaded {_mod_name_w16} (M=1..64 W8A16 MMAC + zero-alloc HIP dequant)', flush=True)
             _so_i8 = "/work/ext_build_int8_linear_r37/gfx928_int8_linear_r37.so"
             if not os.path.exists(_so_i8):
                 _so_i8 = "/lab/build_int8_linear_r37/gfx928_int8_linear_r37.so"
@@ -558,12 +567,44 @@ class UnquantizedEmbeddingMethod(QuantizeMethodBase):
         layer.register_parameter("weight", weight)
         set_weight_attrs(weight, extra_weight_attrs)
 
+    def process_weights_after_loading(self, layer: torch.nn.Module) -> None:
+        if (
+            os.environ.get("QWEN4_VRAM_OPT_LM_HEAD_I8", "1") == "1"
+            and type(layer).__name__ == "ParallelLMHead"
+            and hasattr(layer, "weight")
+            and layer.weight.is_cuda
+            and layer.weight.dtype == torch.bfloat16
+            and layer.weight.ndim == 2
+            and layer.weight.shape[1] == 2048
+        ):
+            w = layer.weight.data
+            N, K = w.shape
+            wq = torch.empty((N, K), dtype=torch.int8, device=w.device)
+            ws = torch.empty((N,), dtype=torch.float32, device=w.device)
+            chunk = 8192
+            for i in range(0, N, chunk):
+                sl = w[i:i+chunk].float()
+                sc = (sl.abs().amax(dim=1).clamp(min=1e-8) / 127.0)
+                ws[i:i+chunk] = sc
+                wq[i:i+chunk] = torch.clamp(torch.round(sl / sc[:, None]), -127, 127).to(torch.int8)
+                del sl, sc
+            layer.weight.requires_grad_(False)
+            layer.weight.data = wq
+            layer._gfx928_i8_w = layer.weight.data
+            layer._gfx928_i8_s = ws
+            del w
+            torch.cuda.empty_cache()
+            print(f"[R40-VRAM] Quantized ParallelLMHead {tuple(wq.shape)} -> INT8 in-place (-{wq.numel()/(1024*1024):.1f} MiB)", flush=True)
+
     def apply(
         self,
         layer: torch.nn.Module,
         x: torch.Tensor,
         bias: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
+        if hasattr(layer, "_gfx928_i8_w") and layer.weight.dtype == torch.int8:
+            w_bf = layer._gfx928_i8_w.to(torch.bfloat16) * layer._gfx928_i8_s.to(torch.bfloat16)[:, None]
+            return F.linear(x, w_bf, bias)
         return F.linear(x, layer.weight, bias)
 
     def embedding(self, layer: torch.nn.Module, input_: torch.Tensor) -> torch.Tensor:
@@ -598,6 +639,64 @@ class UnquantizedLinearMethod(LinearMethodBase):
     def process_weights_after_loading(self, layer: torch.nn.Module) -> None:
         if _is_cpu and _is_cpu_amx_available:
             _amx_process_weight_after_loading(layer, ["weight"])
+        if (
+            os.environ.get("QWEN4_VRAM_OPT_UNQUANT_I8", "1") == "1"
+            and _GFX928_BF16_GEMV is not None
+            and hasattr(layer, "weight")
+            and getattr(layer, "bias", None) is None
+            and layer.weight.is_cuda
+            and layer.weight.dtype == torch.bfloat16
+            and layer.weight.ndim == 2
+            and layer.weight.is_contiguous()
+        ):
+            N, K = layer.weight.shape
+            _out_sizes = getattr(layer, "output_sizes", None)
+            _is_gdn_qkvz = (K == 2048 and N == 12288 and _out_sizes is not None and len(_out_sizes) == 4)
+            _is_hc_proj = (
+                os.environ.get("QWEN4_VRAM_OPT_HC_I8", "1") == "1"
+                and ((N == 256 and K == 8192) or (N == 8192 and K == 256))
+            )
+            _is_w8a16_shape = (
+                _GFX928_W8A16 is not None
+                and K == 2048
+                and N in (9216, 12352)
+                and (N & 63) == 0
+            )
+            _is_i8_shape = (
+                _is_gdn_qkvz
+                or _is_hc_proj
+                or (
+                    _GFX928_INT8_LIN is not None
+                    and (
+                        (K == 4096 and N == 2048)
+                        or (K == 2048 and N == 1024)
+                        or (K == 512 and N == 2048)
+                    )
+                )
+            )
+            if _is_w8a16_shape or _is_i8_shape:
+                w = layer.weight.data
+                wq = torch.empty((N, K), dtype=torch.int8, device=w.device)
+                ws = torch.empty((N,), dtype=torch.float32, device=w.device)
+                chunk = 2048
+                for i in range(0, N, chunk):
+                    sl = w[i:i+chunk].float()
+                    sc = (sl.abs().amax(dim=1).clamp(min=1e-8) / 127.0)
+                    ws[i:i+chunk] = sc
+                    wq[i:i+chunk] = torch.clamp(torch.round(sl / sc[:, None]), -127, 127).to(torch.int8)
+                    del sl, sc
+                if _is_w8a16_shape:
+                    layer._gfx928_w8_packed = _GFX928_W8A16.pack_w8_k64(wq)
+                    layer._gfx928_w8_shape = (N, K)
+                    layer.weight_scale = Parameter(ws, requires_grad=False)
+                    layer.weight.data = torch.empty((0,), dtype=torch.int8, device=w.device)
+                    del w, wq
+                else:
+                    layer.weight.requires_grad_(False)
+                    layer.weight.data = wq
+                    layer.weight_scale = Parameter(ws, requires_grad=False)
+                    del w
+                torch.cuda.empty_cache()
 
     def apply(
         self,
@@ -605,6 +704,52 @@ class UnquantizedLinearMethod(LinearMethodBase):
         x: torch.Tensor,
         bias: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
+        if hasattr(layer, "_gfx928_w8_packed"):
+            N, K = layer._gfx928_w8_shape
+            _w8_max_m = 64 if hasattr(_GFX928_W8A16, "unpack_dequant_w8_k64_into") else 32
+            if (
+                bias is None
+                and x.is_cuda
+                and x.dtype == torch.bfloat16
+                and x.ndim == 2
+                and 1 <= x.shape[0] <= _w8_max_m
+            ):
+                return _GFX928_W8A16.w8a16_linear(x, layer._gfx928_w8_packed, layer.weight_scale)
+            if hasattr(_GFX928_W8A16, "unpack_dequant_w8_k64_into") and (K & 255) == 0 and (N & 15) == 0:
+                w_bf16 = _get_r41_dequant_buf(N, K, x.device)
+                _GFX928_W8A16.unpack_dequant_w8_k64_into(layer._gfx928_w8_packed, layer.weight_scale, w_bf16, N, K)
+                return _orig_f_linear(x, w_bf16, bias)
+            wq = (
+                layer._gfx928_w8_packed.view(torch.int8)
+                .view(N // 16, K // 64, 4, 16, 4, 4)
+                .permute(0, 3, 1, 4, 2, 5)
+                .reshape(N, K)
+            )
+            w_bf16 = wq.to(torch.bfloat16) * layer.weight_scale.to(torch.bfloat16)[:, None]
+            return _orig_f_linear(x, w_bf16, bias)
+        if layer.weight.dtype == torch.int8 and hasattr(layer, "weight_scale"):
+            N, K = layer.weight.shape
+            if (
+                _GFX928_INT8_LIN is not None
+                and bias is None
+                and x.is_cuda
+                and x.dtype == torch.bfloat16
+                and x.ndim == 2
+                and 1 <= x.shape[0] <= 32
+            ):
+                M = x.shape[0]
+                if (
+                    (K == 4096 and N == 2048 and M <= 28)
+                    or (K == 2048 and N == 1024)
+                    or (K == 512 and N == 2048 and M <= 16)
+                ):
+                    return _GFX928_INT8_LIN.forward(x.contiguous(), layer.weight, layer.weight_scale)
+            if _GFX928_W8A16 is not None and hasattr(_GFX928_W8A16, "dequant_i8_into") and (K & 15) == 0:
+                w_bf16 = _get_r41_dequant_buf(N, K, x.device)
+                _GFX928_W8A16.dequant_i8_into(layer.weight, layer.weight_scale, w_bf16)
+                return _orig_f_linear(x, w_bf16, bias)
+            w_bf16 = layer.weight.to(torch.bfloat16) * layer.weight_scale.to(torch.bfloat16)[:, None]
+            return _orig_f_linear(x, w_bf16, bias)
         if use_intel_amx_backend(layer):
             x_shapes = x.shape
             if len(x_shapes) == 3:

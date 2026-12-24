@@ -1052,10 +1052,13 @@ class LogitsProcessor(nn.Module):
                 if (
                     _GFX928_LM_HEAD is not None
                     and hidden_states.dtype == torch.bfloat16
-                    and lm_head.weight.dtype == torch.bfloat16
+                    and lm_head.weight.dtype in (torch.bfloat16, torch.int8)
                     and lm_head.weight.ndim == 2
                     and lm_head.weight.shape[1] == 2048
-                    and 1 <= hidden_states.shape[0] <= 8
+                    and (
+                        1 <= hidden_states.shape[0] <= 64
+                        or lm_head.weight.dtype == torch.int8
+                    )
                 ):
                     if not hasattr(lm_head, "_gfx928_i8_w") and not torch.cuda.is_current_stream_capturing():
                         _w = lm_head.weight.data
@@ -1066,9 +1069,16 @@ class LogitsProcessor(nn.Module):
                         lm_head._gfx928_i8_s = _w_scale
                         print(f"[QWEN4-GFX928] Quantized lm_head {tuple(_w.shape)} -> INT8 sdot4", flush=True)
                     if hasattr(lm_head, "_gfx928_i8_w"):
-                        logits = _GFX928_LM_HEAD.forward(
-                            hidden_states.contiguous(), lm_head._gfx928_i8_w, lm_head._gfx928_i8_s
-                        )
+                        _hs_c = hidden_states.contiguous()
+                        if _hs_c.shape[0] <= 64:
+                            logits = _GFX928_LM_HEAD.forward(
+                                _hs_c, lm_head._gfx928_i8_w, lm_head._gfx928_i8_s
+                            )
+                        else:
+                            logits = torch.cat([
+                                _GFX928_LM_HEAD.forward(_hs_c[i:i+48], lm_head._gfx928_i8_w, lm_head._gfx928_i8_s)
+                                for i in range(0, _hs_c.shape[0], 48)
+                            ], dim=0)
                     else:
                         logits = torch.matmul(
                             hidden_states.to(lm_head.weight.dtype), lm_head.weight.T
